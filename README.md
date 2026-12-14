@@ -132,7 +132,6 @@ En producción, FastAPI sirve el bundle de `frontend_trade_manager/dist/` desde 
 | Dato | Valor |
 |------|-------|
 | Usuario | `Administrador` (rol admin), PIN `1234` |
-| Usuario genérico (migración `0002_seed_admin`) | `admin` (rol admin), PIN `admin123` |
 | Categoría | `General` |
 | Medios de pago | `CASH` (Efectivo), `DEBIT` (Débito), `TRANSFER` (Transferencia) |
 | Modo de negocio | `SIMPLE` |

@@ -8,7 +8,7 @@ movimientos existentes se clasifican así: positivos → ``INCOME``; negativos �
 Agrega también un índice por ``created_at`` para el reporte de ganancia diaria.
 
 Revision ID: 0004_cash_movement_type
-Revises: 0003_seed_demo_kiosco
+Revises: 0001_generic
 Create Date: 2026-12-11 00:00:00.000000
 """
 
@@ -18,7 +18,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0004_cash_movement_type"
-down_revision: Union[str, Sequence[str], None] = "0003_seed_demo_kiosco"
+down_revision: Union[str, Sequence[str], None] = "0001_generic"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

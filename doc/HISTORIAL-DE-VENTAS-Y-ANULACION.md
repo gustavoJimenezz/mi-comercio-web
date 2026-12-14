@@ -12,7 +12,7 @@ Al anular, se repone el stock y se vuelve a consultar el estado de la caja. El m
 Para probar con datos se agregó una migración de prueba que carga seis cajas cerradas en los días anteriores, con ventas, pagos, alguna venta anulada y movimientos de caja. No debe aplicarse en producción.
 
 ## Archivos afectados
-En el backend, `application/use_cases/cancel_sale.py` verifica que la venta sea de la caja abierta. `routers/admin.py` le pasa el repositorio de caja, y `routers/pos.py` agrega a cada venta la caja a la que pertenece (`cash_close_id`). El test está en `tests/unit/application/test_cancel_sale.py`, y la migración de prueba en `alembic/versions/0005_seed_demo_cash_closes.py`.
+En el backend, `application/use_cases/cancel_sale.py` verifica que la venta sea de la caja abierta. `routers/admin.py` le pasa el repositorio de caja, y `routers/pos.py` agrega a cada venta la caja a la que pertenece (`cash_close_id`). El test está en `tests/unit/application/test_cancel_sale.py`.
 
 En el frontend, la vista está en `features/sales/components/SalesHistoryView.tsx` y la confirmación en `CancelSaleModal.tsx`. La carga y la anulación están en `features/sales/hooks/useSalesHistory.ts` y `services/salesService.ts`. `features/admin/components/AdminPanel.tsx` agrega la sección, y `features/cash/components/CloseCashModal.tsx` consulta el estado de caja al abrirse. Los formatos de fecha pasaron a `shared/lib/dates.ts` porque ahora los usan caja y ventas.
 
