@@ -1,18 +1,23 @@
 /**
- * Raíz de la aplicación: recupera la sesión desde la cookie, muestra el login si no hay usuario
- * y, con sesión iniciada, el panel de venta (con la apertura de caja si no hay una abierta)
- * o el panel de administrador, al que se entra validando un usuario admin desde el menú del header.
+ * Raíz de la aplicación. Autenticación en dos capas:
+ * 1. Si el navegador no es un equipo autorizado, muestra el ingreso con Google.
+ * 2. En un equipo autorizado sin sesión, muestra el login con usuario + PIN.
+ * Con sesión: panel de venta (con la apertura de caja si no hay una abierta) o panel de
+ * administrador, al que se entra validando un usuario admin desde el menú del header.
+ * Tras `idle_timeout_minutes` sin actividad la pantalla se bloquea; la app sigue montada debajo
+ * del bloqueo para no perder la venta en curso.
  */
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { AdminPanel } from '../features/admin'
-import { AdminAccessModal, LoginView, useSession } from '../features/auth'
+import { AdminAccessModal, DeviceLoginView, LockScreen, LoginView, useSession } from '../features/auth'
 import { CashGate, useCashStore } from '../features/cash'
 import { SalesPanel } from '../features/sales'
+import { useIdleTimer } from '../shared/hooks/useIdleTimer'
 import { AppLayout, type AppView } from './layout/AppLayout'
 
 export default function App() {
-  const { status, user, restore, logout } = useSession()
+  const { status, user, restore, revalidate, lock, logout } = useSession()
   const resetCash = useCashStore((s) => s.reset)
   const [view, setView] = useState<AppView>('sales')
   const [adminAccessOpen, setAdminAccessOpen] = useState(false)
@@ -21,14 +26,28 @@ export default function App() {
     void restore()
   }, [restore])
 
-  if (status === 'checking') return <div className="loading">Cargando…</div>
-  if (status === 'anonymous' || !user) return <LoginView />
+  // Con actividad pero sin requests (ej. armando el carrito), avisa al servidor que el usuario
+  // sigue presente, para que no bloquee la sesión por su cuenta.
+  const keepAlive = useCallback(() => void revalidate(), [revalidate])
 
-  const handleLogout = () => {
+  useIdleTimer({
+    timeoutMinutes: user?.idle_timeout_minutes ?? 0,
+    onIdle: () => void lock(),
+    onActivity: keepAlive,
+    enabled: status === 'authenticated',
+  })
+
+  const handleLogout = useCallback(() => {
     setView('sales')
     setAdminAccessOpen(false)
     void logout().then(resetCash)
-  }
+  }, [logout, resetCash])
+
+  if (status === 'checking') return <div className="loading">Cargando…</div>
+  if (status === 'no-device') return <DeviceLoginView />
+  if (status === 'anonymous' || !user) return <LoginView />
+
+  const locked = status === 'locked'
 
   return (
     <AppLayout
@@ -36,17 +55,18 @@ export default function App() {
       view={view}
       onOpenAdmin={() => setAdminAccessOpen(true)}
       onOpenSales={() => setView('sales')}
+      onLock={() => void lock()}
       onLogout={handleLogout}
     >
       {view === 'admin' ? (
         <AdminPanel />
       ) : (
         <>
-          <SalesPanel shortcutsEnabled={!adminAccessOpen} />
+          <SalesPanel shortcutsEnabled={!adminAccessOpen && !locked} />
           <CashGate />
         </>
       )}
-      {adminAccessOpen && (
+      {adminAccessOpen && !locked && (
         <AdminAccessModal
           onClose={() => setAdminAccessOpen(false)}
           onSuccess={() => {
@@ -55,6 +75,7 @@ export default function App() {
           }}
         />
       )}
+      {locked && <LockScreen onSwitchUser={handleLogout} />}
     </AppLayout>
   )
 }

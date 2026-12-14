@@ -23,6 +23,7 @@ from sqlalchemy import (
     Index,
     Integer,
     MetaData,
+    SmallInteger,
     Numeric,
     String,
     Table,
@@ -64,6 +65,8 @@ store_settings_table = Table(
         nullable=False,
         server_default=BusinessMode.SIMPLE.value,
     ),
+    # Días que dura la autorización de un equipo con Google.
+    Column("device_auth_days", SmallInteger, nullable=False, server_default="7"),
     Column("updated_at", DateTime, nullable=False),
 )
 
@@ -83,6 +86,47 @@ users_table = Table(
     # Hash bcrypt de 60 caracteres. Nunca almacenar el PIN en texto plano.
     Column("pin_hash", String(60), nullable=False),
     Column("is_active", Boolean, nullable=False, server_default="1"),
+    # Minutos sin actividad tras los que se bloquea su pantalla.
+    Column("idle_timeout_minutes", SmallInteger, nullable=False, server_default="20"),
+    # Bloqueo por intentos de PIN fallidos.
+    Column("failed_pin_attempts", SmallInteger, nullable=False, server_default="0"),
+    Column("pin_locked_until", DateTime, nullable=True),
+)
+
+# ---------------------------------------------------------------------------
+# devices — Navegadores autorizados con una cuenta Google (1.ª capa de auth)
+# ---------------------------------------------------------------------------
+devices_table = Table(
+    "devices",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    # SHA-256 (hex) del token de la cookie; el token en claro no se guarda.
+    Column("token_hash", CHAR(64), nullable=False, unique=True),
+    Column("google_email", String(254), nullable=False),
+    Column("google_sub", String(255), nullable=False),
+    Column("label", String(200), nullable=False),
+    Column("created_at", DateTime, nullable=False),
+    Column("last_seen_at", DateTime, nullable=False),
+    Column("revoked_at", DateTime, nullable=True),
+)
+
+# ---------------------------------------------------------------------------
+# user_sessions — Sesiones de usuario con PIN (2.ª capa de auth)
+# ---------------------------------------------------------------------------
+user_sessions_table = Table(
+    "user_sessions",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("token_hash", CHAR(64), nullable=False, unique=True),
+    Column("user_id", Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False),
+    Column("device_id", Integer, ForeignKey("devices.id", ondelete="RESTRICT"), nullable=False),
+    Column("created_at", DateTime, nullable=False),
+    Column("last_activity_at", DateTime, nullable=False),
+    Column("expires_at", DateTime, nullable=False),
+    Column("locked_at", DateTime, nullable=True),
+    Column("revoked_at", DateTime, nullable=True),
+    Index("ix_user_sessions_user_id", "user_id"),
+    Index("ix_user_sessions_device_id", "device_id"),
 )
 
 # ---------------------------------------------------------------------------
@@ -153,7 +197,14 @@ price_history_table = Table(
     Column("old_cost", MONEY, nullable=False),
     Column("new_cost", MONEY, nullable=False),
     Column("updated_at", DateTime, nullable=False),
+    Column(
+        "user_id",
+        Integer,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True,
+    ),
     Index("ix_price_history_variant_id", "variant_id"),
+    Index("ix_price_history_user_id", "user_id"),
 )
 
 # ---------------------------------------------------------------------------
@@ -177,7 +228,14 @@ stock_movements_table = Table(
     Column("quantity_delta", QUANTITY, nullable=False),
     Column("note", String(250), nullable=True),
     Column("created_at", DateTime, nullable=False),
+    Column(
+        "user_id",
+        Integer,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True,
+    ),
     Index("ix_stock_movements_variant_id", "variant_id"),
+    Index("ix_stock_movements_user_id", "user_id"),
 )
 
 # ---------------------------------------------------------------------------
@@ -235,8 +293,22 @@ cash_movements_table = Table(
     Column("amount", MONEY, nullable=False),
     Column("description", String(250), nullable=False),
     Column("created_at", DateTime, nullable=False),
+    Column(
+        "user_id",
+        Integer,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
     Index("ix_cash_movements_cash_close_id", "cash_close_id"),
     Index("ix_cash_movements_created_at", "created_at"),
+    Column(
+        "authorized_by_user_id",
+        Integer,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True,
+    ),
+    Index("ix_cash_movements_user_id", "user_id"),
+    Index("ix_cash_movements_authorized_by_user_id", "authorized_by_user_id"),
 )
 
 # ---------------------------------------------------------------------------
@@ -256,8 +328,29 @@ sales_table = Table(
     Column("total_amount", MONEY, nullable=False),
     Column("is_cancelled", Boolean, nullable=False, server_default="0"),
     Column("cancelled_at", DateTime, nullable=True),
+    Column(
+        "user_id",
+        Integer,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column(
+        "cancelled_by_user_id",
+        Integer,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True,
+    ),
     Index("ix_sales_timestamp", "timestamp"),
     Index("ix_sales_cash_close_id", "cash_close_id"),
+    Index("ix_sales_user_id", "user_id"),
+    Column(
+        "cancel_authorized_by_user_id",
+        Integer,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True,
+    ),
+    Index("ix_sales_cancelled_by_user_id", "cancelled_by_user_id"),
+    Index("ix_sales_cancel_authorized_by_user_id", "cancel_authorized_by_user_id"),
 )
 
 # ---------------------------------------------------------------------------

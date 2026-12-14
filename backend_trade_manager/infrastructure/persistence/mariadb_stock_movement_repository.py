@@ -55,6 +55,7 @@ class MariadbStockMovementRepository:
                 quantity_delta=movement.quantity_delta,
                 note=movement.note,
                 created_at=movement.created_at,
+                user_id=movement.user_id,
             )
         )
         return StockMovement(
@@ -63,6 +64,7 @@ class MariadbStockMovementRepository:
             quantity_delta=movement.quantity_delta,
             note=movement.note,
             created_at=movement.created_at,
+            user_id=movement.user_id,
             id=result.lastrowid,
         )
 
@@ -89,6 +91,7 @@ class MariadbStockMovementRepository:
                 quantity_delta=Decimal(str(r.quantity_delta)),
                 note=r.note,
                 created_at=r.created_at,
+                user_id=r.user_id,
                 id=r.id,
             )
             for r in rows

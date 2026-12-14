@@ -23,6 +23,7 @@ from backend_trade_manager.application.use_cases.get_product_by_code import GetP
 from backend_trade_manager.application.use_cases.process_sale import PaymentLine, ProcessSale, SaleLine
 from backend_trade_manager.domain.ports.payment_method_repository import PaymentMethodRepository
 from backend_trade_manager.domain.ports.product_repository import VariantRepository
+from backend_trade_manager.domain.ports.user_repository import UserRepository
 from backend_trade_manager.infrastructure.persistence.mariadb_cash_repository import MariadbCashRepository
 from backend_trade_manager.infrastructure.persistence.mariadb_sale_repository import MariadbSaleRepository
 from backend_trade_manager.infrastructure.web.dependencies import (
@@ -30,6 +31,7 @@ from backend_trade_manager.infrastructure.web.dependencies import (
     get_payment_method_repo,
     get_sale_repo,
     get_session,
+    get_user_repo,
     get_variant_repo,
     require_auth,
 )
@@ -167,7 +169,7 @@ def process_sale(
     pm_repo: PaymentMethodRepository = Depends(get_payment_method_repo),
     sale_repo: MariadbSaleRepository = Depends(get_sale_repo),
     cash_repo: MariadbCashRepository = Depends(get_cash_repo),
-    _auth: dict = Depends(require_auth),
+    auth: dict = Depends(require_auth),
 ):
     """Procesa y persiste una venta de forma atómica.
 
@@ -192,7 +194,9 @@ def process_sale(
         for p in body.payments
     ]
     try:
-        sale = ProcessSale(sale_repo, variant_repo, pm_repo, cash_repo).execute(lines, payments)
+        sale = ProcessSale(sale_repo, variant_repo, pm_repo, cash_repo).execute(
+            lines, payments, user_id=auth["user_id"]
+        )
     except NoOpenCashCloseError as exc:
         session.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
@@ -230,9 +234,10 @@ def list_sales(
     date: str = Query(..., description="Fecha en formato YYYY-MM-DD"),
     sale_repo: MariadbSaleRepository = Depends(get_sale_repo),
     pm_repo: PaymentMethodRepository = Depends(get_payment_method_repo),
+    user_repo: UserRepository = Depends(get_user_repo),
     _auth: dict = Depends(require_auth),
 ):
-    """Lista las ventas de un día con ítems y pagos."""
+    """Lista las ventas de un día con ítems, pagos y quién vendió o anuló."""
     try:
         start = datetime.fromisoformat(date + "T00:00:00")
         end = datetime.fromisoformat(date + "T23:59:59.999999")
@@ -244,8 +249,14 @@ def list_sales(
     methods: dict[int, Optional[str]] = {
         m.id: m.name for m in pm_repo.list_all(include_inactive=True)
     }
+    sales = sale_repo.list_by_date_range(start, end)
+    users = user_repo.get_names(
+        uid
+        for sale in sales
+        for uid in (sale.user_id, sale.cancelled_by_user_id, sale.cancel_authorized_by_user_id)
+    )
     result = []
-    for sale in sale_repo.list_by_date_range(start, end):
+    for sale in sales:
         result.append(
             {
                 "id": str(sale.id),
@@ -254,6 +265,9 @@ def list_sales(
                 "total_amount": str(sale.total_amount.amount),
                 "is_cancelled": sale.is_cancelled,
                 "cancelled_at": sale.cancelled_at.isoformat() if sale.cancelled_at else None,
+                "user_name": users.get(sale.user_id),
+                "cancelled_by_name": users.get(sale.cancelled_by_user_id),
+                "cancel_authorized_by_name": users.get(sale.cancel_authorized_by_user_id),
                 "payments": [
                     {
                         "payment_method_id": p.payment_method_id,

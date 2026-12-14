@@ -102,6 +102,7 @@ export function CashHistoryView() {
               <th>#</th>
               <th>Apertura</th>
               <th>Cierre</th>
+              <th>Cajero</th>
               <th>Estado</th>
               <th className="text-right">Monto inicial</th>
               <th className="text-right">Total ventas</th>
@@ -113,7 +114,7 @@ export function CashHistoryView() {
           <tbody>
             {closes.length === 0 ? (
               <tr>
-                <td colSpan={9} className="table-empty">
+                <td colSpan={10} className="table-empty">
                   {loading ? 'Cargando…' : 'No hay cajas entre las fechas elegidas'}
                 </td>
               </tr>
@@ -130,6 +131,7 @@ export function CashHistoryView() {
                   <td className="cash-history-mono cash-history-id">#{c.id}</td>
                   <td className="cash-history-mono">{formatDateTime(c.opened_at)}</td>
                   <td className="cash-history-mono">{formatDateTime(c.closed_at)}</td>
+                  <td>{c.user_name ?? '—'}</td>
                   <td>
                     <span className={`badge ${c.is_open ? 'cash-history-badge-open' : ''}`}>
                       {c.is_open ? 'Abierta' : 'Cerrada'}

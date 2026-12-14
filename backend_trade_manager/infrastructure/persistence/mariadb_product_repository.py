@@ -64,11 +64,12 @@ class MariadbProductRepository:
         """
         return self._session.get(Product, product_id)
 
-    def save(self, product: Product) -> Product:
+    def save(self, product: Product, user_id: Optional[int] = None) -> Product:
         """Persiste el producto y sus variantes; registra cambios de costo.
 
         Args:
             product: Agregado a persistir.
+            user_id: Usuario que hace el cambio (queda en ``price_history``).
 
         Returns:
             Product con ids asignados.
@@ -80,18 +81,21 @@ class MariadbProductRepository:
         history = [
             entry
             for variant in product.variants
-            if (entry := self._cost_change(variant)) is not None
+            if (entry := self._cost_change(variant, user_id)) is not None
         ]
         self._flush(product)
         if history:
             self._session.execute(price_history_table.insert(), history)
         return product
 
-    def save_variant(self, variant: ProductVariant) -> ProductVariant:
+    def save_variant(
+        self, variant: ProductVariant, user_id: Optional[int] = None
+    ) -> ProductVariant:
         """Persiste una variante suelta; registra cambio de costo si corresponde.
 
         Args:
             variant: Variante con ``product_id`` asignado.
+            user_id: Usuario que hace el cambio (queda en ``price_history``).
 
         Returns:
             Variante con id asignado.
@@ -101,7 +105,7 @@ class MariadbProductRepository:
         """
         if variant.product_id is None:
             raise ValueError("La variante debe pertenecer a un producto.")
-        entry = self._cost_change(variant)
+        entry = self._cost_change(variant, user_id)
         self._flush(variant)
         if entry is not None:
             self._session.execute(price_history_table.insert().values(**entry))
@@ -126,13 +130,14 @@ class MariadbProductRepository:
             ) from exc
 
     @staticmethod
-    def _cost_change(variant: ProductVariant) -> Optional[dict]:
+    def _cost_change(variant: ProductVariant, user_id: Optional[int]) -> Optional[dict]:
         """Detecta si una variante persistida cambió su ``current_cost``.
 
         Usa el historial de atributos del ORM (valor cargado vs. actual).
 
         Args:
             variant: Variante a inspeccionar.
+            user_id: Usuario que hace el cambio.
 
         Returns:
             Fila para ``price_history`` o None si no hubo cambio.
@@ -152,6 +157,7 @@ class MariadbProductRepository:
             "old_cost": old_cost,
             "new_cost": new_cost,
             "updated_at": datetime.now(),
+            "user_id": user_id,
         }
 
     def get_variants_by_barcodes(self, barcodes: list[str]) -> dict[str, ProductVariant]:

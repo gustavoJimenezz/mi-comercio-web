@@ -1,10 +1,12 @@
 /**
  * Admin › Historial de ventas: ventas de un día (`GET /api/sales?date=`), incluidas las anuladas.
+ * Muestra quién registró cada venta y, si fue anulada, quién la anuló.
  * Clic/Enter en una fila despliega los productos vendidos y los pagos. Solo las ventas de la caja
  * abierta se pueden anular; al anular se refresca el estado de caja para el cierre.
  */
 
 import { Fragment, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
+import type { SupervisorAuth } from '../../auth'
 import { useCashStore } from '../../cash'
 import { sumMoney } from '../../../shared/lib/decimal'
 import { formatTime, toLocalDate } from '../../../shared/lib/dates'
@@ -15,7 +17,9 @@ import { CancelSaleModal } from './CancelSaleModal'
 import './SalesHistoryView.css'
 
 const DEFAULT_LABEL = 'Estándar'
-const COLUMNS = 5
+const COLUMNS = 6
+/** Nombre a mostrar cuando la operación es anterior a la auditoría por usuario. */
+const UNKNOWN_USER = '—'
 
 function lineName(line: SaleHistoryLine): string {
   return line.label && line.label !== DEFAULT_LABEL ? `${line.product_name} — ${line.label}` : line.product_name
@@ -49,8 +53,8 @@ export function SalesHistoryView() {
     if (e.key === 'Enter') toggle(saleId)
   }
 
-  const confirmCancel = async (saleId: string) => {
-    await cancel(saleId)
+  const confirmCancel = async (saleId: string, supervisor?: SupervisorAuth) => {
+    await cancel(saleId, supervisor)
     setToCancel(null)
   }
 
@@ -96,6 +100,7 @@ export function SalesHistoryView() {
           <thead>
             <tr>
               <th>Hora</th>
+              <th>Cajero</th>
               <th>Medio de pago</th>
               <th>Productos</th>
               <th className="text-right">Total</th>
@@ -127,6 +132,7 @@ export function SalesHistoryView() {
                         <span className="sales-history-strike">{formatTime(sale.timestamp)}</span>
                         {sale.is_cancelled && <span className="badge sales-history-badge-cancelled">Anulada</span>}
                       </td>
+                      <td>{sale.user_name ?? UNKNOWN_USER}</td>
                       <td>{paymentSummary(sale)}</td>
                       <td className="sales-history-secondary">
                         {sale.items.length} {sale.items.length === 1 ? 'producto' : 'productos'}
@@ -207,7 +213,9 @@ function SaleDetail({ sale, canCancel, onCancel }: SaleDetailProps) {
         </ul>
         {sale.is_cancelled ? (
           <span className="sales-history-note sales-history-negative">
-            Anulada a las {sale.cancelled_at ? formatTime(sale.cancelled_at) : '—'}: stock repuesto
+            Anulada{sale.cancelled_by_name ? ` por ${sale.cancelled_by_name}` : ''}
+            {sale.cancel_authorized_by_name ? ` (autorizó ${sale.cancel_authorized_by_name})` : ''} a las{' '}
+            {sale.cancelled_at ? formatTime(sale.cancelled_at) : '—'}: stock repuesto
           </span>
         ) : canCancel ? (
           <button type="button" className="btn btn-danger-ghost" onClick={onCancel}>

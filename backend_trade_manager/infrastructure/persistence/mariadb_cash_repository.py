@@ -146,6 +146,8 @@ class MariadbCashRepository:
                 amount=movement.amount,
                 description=movement.description,
                 created_at=movement.created_at,
+                user_id=movement.user_id,
+                authorized_by_user_id=movement.authorized_by_user_id,
             )
         )
         self._session.commit()
@@ -174,6 +176,8 @@ class MariadbCashRepository:
                 amount=r.amount,
                 description=r.description,
                 created_at=r.created_at,
+                user_id=r.user_id,
+                authorized_by_user_id=r.authorized_by_user_id,
             )
             for r in rows
         ]

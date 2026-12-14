@@ -6,6 +6,7 @@ refleja en su cierre y el historial de cajas cerradas queda inmutable.
 
 from __future__ import annotations
 
+from typing import Optional
 from uuid import UUID
 
 from backend_trade_manager.application.use_cases.errors import ConflictError, NotFoundError
@@ -25,7 +26,9 @@ class CancelSale:
         self._sale_repo = sale_repo
         self._cash_repo = cash_repo
 
-    def execute(self, sale_id: UUID) -> None:
+    def execute(
+        self, sale_id: UUID, *, user_id: int, authorized_by_user_id: Optional[int] = None
+    ) -> None:
         """Anula la venta indicada.
 
         Bloquea la caja abierta (``FOR UPDATE``) hasta el commit de la anulación,
@@ -33,6 +36,9 @@ class CancelSale:
 
         Args:
             sale_id: UUID de la venta.
+            user_id: Usuario que anula.
+            authorized_by_user_id: Administrador que autorizó la anulación
+                (None si quien anula es admin).
 
         Raises:
             NotFoundError: Si la venta no existe.
@@ -49,7 +55,7 @@ class CancelSale:
                 "Solo se pueden anular ventas de la caja abierta: esta venta es de una caja cerrada."
             )
         try:
-            self._sale_repo.cancel(sale_id)
+            self._sale_repo.cancel(sale_id, user_id, authorized_by_user_id)
         except ValueError as exc:
             # Carrera: otra terminal la anuló entre la lectura y el bloqueo.
             raise ConflictError(str(exc)) from exc

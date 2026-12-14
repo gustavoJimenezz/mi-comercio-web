@@ -4,6 +4,7 @@
  */
 
 import { useCallback, useRef, useState } from 'react'
+import type { SupervisorAuth } from '../../auth'
 import { useCashStore } from '../../cash'
 import { ApiError } from '../../../shared/lib/httpClient'
 import { salesService } from '../services/salesService'
@@ -45,8 +46,8 @@ export function useSalesHistory() {
 
   /** Anula la venta, recarga el día y resincroniza la caja. Propaga `ApiError` si falla. */
   const cancel = useCallback(
-    async (saleId: string) => {
-      await salesService.cancel(saleId)
+    async (saleId: string, supervisor?: SupervisorAuth) => {
+      await salesService.cancel(saleId, supervisor)
       await Promise.all([load(currentDate.current), refreshCash()])
     },
     [load, refreshCash],

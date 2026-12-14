@@ -9,6 +9,8 @@ El POS es una aplicación web que corre en un servidor central. Cada caja (PC de
 
 - Única base de datos: MariaDB. No hay base local en las cajas, ni SQLite, ni sincronización de fin de día: todas las cajas leen y escriben sobre la misma base en tiempo real.
 - La URL de conexión se define obligatoriamente en la variable de entorno DATABASE_URL (formato mysql+pymysql://user:pass@host:3306/<base>). Si falta o no apunta a MariaDB, la aplicación no arranca.
+- Despliegue previsto: contenedores en una máquina virtual con dominio propio y certificado SSL (HTTPS). Google exige HTTPS (o localhost) para el ingreso de equipos.
+- Configuración de autenticación obligatoria (la app no arranca sin ella; ver .env.example): SECRET_KEY (≥ 32 caracteres), GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_ALLOWED_EMAILS (cuentas habilitadas, separadas por coma), PUBLIC_BASE_URL (base del redirect de Google) y COOKIE_SECURE (true salvo en desarrollo por HTTP).
 - Dependencia de red: sin conexión al servidor la caja no puede operar. Mitigación recomendada: conexión de respaldo en el local (router con failover 4G). Un modo de contingencia offline (PWA) queda fuera del alcance actual.
 - Atomicidad: la venta (cabecera + ítems + pagos + descuento de stock + movimientos de stock) se resuelve en una única transacción InnoDB en el servidor.
 - Desarrollo local: MariaDB vía docker-compose.yml.
@@ -58,6 +60,7 @@ erDiagram
     store_settings {
         int id PK
         string business_mode "SIMPLE | VARIANTS | WEIGHTED"
+        smallint device_auth_days "default 7"
         datetime updated_at
     }
     users {
@@ -66,6 +69,30 @@ erDiagram
         enum role
         string pin_hash
         boolean is_active
+        smallint idle_timeout_minutes "default 20"
+        smallint failed_pin_attempts
+        datetime pin_locked_until
+    }
+    devices {
+        int id PK
+        char token_hash UK "sha256 del token de la cookie"
+        string google_email
+        string google_sub
+        string label
+        datetime created_at
+        datetime last_seen_at
+        datetime revoked_at
+    }
+    user_sessions {
+        int id PK
+        char token_hash UK "sha256 del token de la cookie"
+        int user_id FK
+        int device_id FK
+        datetime created_at
+        datetime last_activity_at
+        datetime expires_at
+        datetime locked_at
+        datetime revoked_at
     }
     categories {
         int id PK
@@ -96,6 +123,7 @@ erDiagram
         decimal old_cost
         decimal new_cost
         datetime updated_at
+        int user_id FK
     }
     stock_movements {
         int id PK
@@ -104,6 +132,7 @@ erDiagram
         decimal quantity_delta
         string note
         datetime created_at
+        int user_id FK
     }
     payment_methods {
         int id PK
@@ -128,6 +157,8 @@ erDiagram
         decimal amount
         string description
         datetime created_at
+        int user_id FK
+        int authorized_by_user_id FK
     }
     sales {
         char id PK
@@ -136,6 +167,9 @@ erDiagram
         decimal total_amount
         boolean is_cancelled
         datetime cancelled_at
+        int user_id FK
+        int cancelled_by_user_id FK
+        int cancel_authorized_by_user_id FK
     }
     sale_payments {
         int id PK
@@ -158,6 +192,12 @@ erDiagram
     product_variants ||--o{ stock_movements : "registra movimientos"
     product_variants ||--o{ sale_items : "se vende en"
     users ||--o{ cash_closes : "abre y opera"
+    users ||--o{ sales : "vende y anula"
+    users ||--o{ stock_movements : "registra"
+    users ||--o{ cash_movements : "registra"
+    users ||--o{ price_history : "cambia el costo"
+    users ||--o{ user_sessions : "inicia"
+    devices ||--o{ user_sessions : "aloja"
     cash_closes ||--o{ sales : "agrupa"
     cash_closes ||--o{ cash_movements : "registra"
     sales ||--|{ sale_items : "contiene"
@@ -195,6 +235,20 @@ Ventas
 Auditoría de stock (stock_movements)
 - Todo cambio de product_variants.stock genera un movimiento: SALE (−), SALE_CANCEL (+), RESTOCK (+) o ADJUSTMENT (±, con nota). Reemplaza a los motivos VENTA, COMPRA, ROTURA y AJUSTE de la versión anterior.
 - El stock no se edita directamente. El stock inicial de un alta se registra como RESTOCK; las correcciones de inventario y las importaciones, como ADJUSTMENT.
+
+Auditoría por usuario
+- Cada operación guarda el usuario de la sesión que la ejecutó: sales.user_id (quién vendió), sales.cancelled_by_user_id (quién anuló), stock_movements.user_id, cash_movements.user_id y price_history.user_id (quién cambió el costo, a mano o por importación). Si un admin autorizó la operación de un operador, queda además en sales.cancel_authorized_by_user_id o cash_movements.authorized_by_user_id.
+- El usuario siempre sale de la sesión del servidor, nunca del cuerpo del request.
+- Registros anteriores a la migración 0005: las ventas y los movimientos de caja se asignaron al usuario que abrió su caja; en stock_movements, price_history y las anulaciones viejas el usuario queda NULL.
+
+Autenticación en dos capas
+- Capa 1, equipo: un navegador queda autorizado cuando alguien inicia sesión en él con una cuenta Google habilitada (GOOGLE_ALLOWED_EMAILS; Google valida contraseña y 2FA). Se crea una fila en devices y el navegador recibe la cookie pos_device (HttpOnly, SameSite=Lax, Secure en producción). La autorización vence a los store_settings.device_auth_days días (7 por defecto, entre 1 y 365; se cambia con PUT /api/settings, pensado para exponerlo luego en el panel de administración). El vencimiento se calcula desde devices.created_at con el plazo vigente, así que cambiar el plazo afecta también a los equipos ya autorizados. También deja de valer si un admin la revoca desde el panel (Equipos autorizados) o si la cuenta sale de la lista habilitada. Volver a ingresar con Google en el mismo navegador revoca su autorización anterior.
+- Capa 2, operador: solo desde un equipo autorizado se ve la lista de usuarios y se ingresa con usuario + PIN de 4 dígitos (admins y empleados). Se crea una fila en user_sessions y el navegador recibe la cookie pos_session.
+- Las cookies solo llevan un token aleatorio; en la base se guarda su SHA-256. Cada request valida equipo y sesión contra la base, y el rol se lee siempre de users: revocar un equipo, cerrar una sesión o desactivar un usuario tiene efecto inmediato. La sesión vence a las 12 h.
+- Bloqueo por intentos: 5 PIN incorrectos seguidos bloquean al usuario 5 minutos (users.failed_pin_attempts, users.pin_locked_until). Vale para login, desbloqueo y autorización de supervisor.
+- Bloqueo por inactividad: tras users.idle_timeout_minutes (20 por defecto, configurable por usuario) sin actividad la pantalla se bloquea (user_sessions.locked_at) y la API responde 423 hasta desbloquear con el PIN del mismo usuario. La venta en curso no se pierde.
+- Autorización de supervisor: anular una venta y registrar egresos de caja (EXPENSE, WITHDRAWAL, SUPPLIER_PAYMENT) requieren, si quien opera no es admin, el usuario y PIN de un admin en el mismo request. Queda registrado en sales.cancel_authorized_by_user_id y cash_movements.authorized_by_user_id.
+- SECRET_KEY solo firma la cookie temporal del flujo OAuth (state y nonce, 10 minutos).
 
 Sesión de caja (cash_closes)
 - Cada sesión guarda el usuario que la abrió (user_id).

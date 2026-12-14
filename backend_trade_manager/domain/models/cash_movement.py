@@ -43,6 +43,15 @@ class CashMovementType(str, Enum):
         """
         return self is CashMovementType.INCOME
 
+    @property
+    def requires_supervisor(self) -> bool:
+        """Indica si un operador necesita autorización de un admin para registrarlo.
+
+        Returns:
+            True para los egresos (sacan efectivo del cajón).
+        """
+        return not self.is_income
+
 
 @dataclass
 class CashMovement:
@@ -61,6 +70,9 @@ class CashMovement:
         amount: Monto del movimiento (positivo = ingreso, negativo = egreso).
         description: Texto libre que describe el movimiento.
         created_at: Momento exacto del registro.
+        user_id: Usuario que registró el movimiento.
+        authorized_by_user_id: Administrador que autorizó el egreso (None si
+            lo registró un admin o no requería autorización).
         id: PK asignada por la DB (None antes de persistir).
 
     Examples:
@@ -82,6 +94,8 @@ class CashMovement:
     amount: Decimal
     description: str
     created_at: datetime
+    user_id: Optional[int] = None
+    authorized_by_user_id: Optional[int] = None
     id: Optional[int] = field(default=None, compare=False)
 
     def __post_init__(self) -> None:

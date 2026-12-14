@@ -4,6 +4,7 @@
  */
 
 import { useState } from 'react'
+import { DevicesView } from '../../auth'
 import { CashHistoryView } from '../../cash'
 import { CategoriesView, InventoryView } from '../../catalog'
 import { ImportView } from '../../import'
@@ -12,7 +13,14 @@ import { RestockView } from '../../stock'
 import './AdminPanel.css'
 
 /** Secciones disponibles del panel de administrador. */
-type AdminSection = 'inventory' | 'categories' | 'restock' | 'import' | 'cash_history' | 'sales_history'
+type AdminSection =
+  | 'inventory'
+  | 'categories'
+  | 'restock'
+  | 'import'
+  | 'cash_history'
+  | 'sales_history'
+  | 'devices'
 
 interface NavItem {
   key: AdminSection
@@ -26,6 +34,7 @@ const NAV_ITEMS: NavItem[] = [
   { key: 'import', label: 'Importar lista' },
   { key: 'cash_history', label: 'Historial de caja' },
   { key: 'sales_history', label: 'Historial de ventas' },
+  { key: 'devices', label: 'Equipos autorizados' },
 ]
 
 export function AdminPanel() {
@@ -54,6 +63,7 @@ export function AdminPanel() {
         {section === 'import' && <ImportView />}
         {section === 'cash_history' && <CashHistoryView />}
         {section === 'sales_history' && <SalesHistoryView />}
+        {section === 'devices' && <DevicesView />}
       </section>
     </div>
   )

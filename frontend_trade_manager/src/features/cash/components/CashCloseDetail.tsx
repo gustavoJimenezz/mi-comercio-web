@@ -1,6 +1,7 @@
 /**
  * Detalle de una caja del historial: horarios, ventas por medio de pago, rentabilidad,
- * conciliación de efectivo y movimientos manuales (`GET /api/cash/movements/{id}`).
+ * conciliación de efectivo y movimientos manuales (`GET /api/cash/movements/{id}`), con el
+ * usuario que abrió la caja y el que registró cada movimiento.
  * Los montos calculados (efectivo esperado, diferencia, ganancias) vienen del servidor.
  */
 
@@ -82,6 +83,7 @@ export function CashCloseDetail({ close, onBack }: CashCloseDetailProps) {
       <div className="cash-detail-grid">
         <div className="card cash-detail-section">
           <h3 className="cash-detail-section-title">Horarios</h3>
+          <Row label="Abierta por">{close.user_name ?? '—'}</Row>
           <Row label="Apertura">{formatDateTime(close.opened_at)}</Row>
           <Row label="Cierre">{formatDateTime(close.closed_at)}</Row>
         </div>
@@ -166,6 +168,7 @@ export function CashCloseDetail({ close, onBack }: CashCloseDetailProps) {
                   <th>Hora</th>
                   <th>Tipo</th>
                   <th>Descripción</th>
+                  <th>Usuario</th>
                   <th className="text-right">Monto</th>
                 </tr>
               </thead>
@@ -175,6 +178,12 @@ export function CashCloseDetail({ close, onBack }: CashCloseDetailProps) {
                     <td className="cash-history-mono">{formatTime(m.created_at)}</td>
                     <td>{MOVEMENT_LABELS[m.movement_type] ?? m.movement_type}</td>
                     <td>{m.description}</td>
+                    <td>
+                      {m.user_name ?? '—'}
+                      {m.authorized_by_name && (
+                        <span className="cash-detail-authorized"> (autorizó {m.authorized_by_name})</span>
+                      )}
+                    </td>
                     <td className={`text-right cash-history-mono ${signClass(m.amount)}`}>{signedMoney(m.amount)}</td>
                   </tr>
                 ))}

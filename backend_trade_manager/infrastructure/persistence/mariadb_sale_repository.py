@@ -69,6 +69,7 @@ class MariadbSaleRepository:
                     total_amount=sale.total_amount.amount,
                     is_cancelled=False,
                     cancelled_at=None,
+                    user_id=sale.user_id,
                 )
             )
             self._session.execute(
@@ -101,6 +102,7 @@ class MariadbSaleRepository:
                 movement_type=MovementType.SALE,
                 note=f"Venta {sale_id}",
                 when=sale.timestamp,
+                user_id=sale.user_id,
             )
             self._session.commit()
             return sale
@@ -115,6 +117,7 @@ class MariadbSaleRepository:
         movement_type: MovementType,
         note: str,
         when: datetime,
+        user_id: Optional[int],
     ) -> None:
         """Actualiza stock por variante y registra los movimientos.
 
@@ -126,6 +129,7 @@ class MariadbSaleRepository:
             movement_type: Tipo de movimiento a registrar.
             note: Nota del movimiento.
             when: Momento del movimiento.
+            user_id: Usuario que vendió o anuló.
         """
         per_variant: dict[int, Decimal] = defaultdict(lambda: Decimal("0"))
         for item in items:
@@ -146,6 +150,7 @@ class MariadbSaleRepository:
                     "quantity_delta": delta,
                     "note": note[:250],
                     "created_at": when,
+                    "user_id": user_id,
                 }
             )
         if movements:
@@ -182,7 +187,9 @@ class MariadbSaleRepository:
         payments = self._load_payments([str(sale_id)]).get(str(sale_id), [])
         return self._row_to_sale(row, items=items, payments=payments)
 
-    def cancel(self, sale_id: UUID) -> None:
+    def cancel(
+        self, sale_id: UUID, user_id: int, authorized_by_user_id: Optional[int] = None
+    ) -> None:
         """Anula la venta y repone stock (SALE_CANCEL) de forma atómica.
 
         Bloquea la cabecera con ``FOR UPDATE`` para evitar doble anulación
@@ -190,6 +197,8 @@ class MariadbSaleRepository:
 
         Args:
             sale_id: UUID de la venta.
+            user_id: Usuario que anula.
+            authorized_by_user_id: Administrador que autorizó la anulación.
 
         Raises:
             ValueError: Si la venta no existe o ya está anulada.
@@ -222,7 +231,12 @@ class MariadbSaleRepository:
             self._session.execute(
                 sales_table.update()
                 .where(sales_table.c.id == str(sale_id))
-                .values(is_cancelled=True, cancelled_at=now)
+                .values(
+                    is_cancelled=True,
+                    cancelled_at=now,
+                    cancelled_by_user_id=user_id,
+                    cancel_authorized_by_user_id=authorized_by_user_id,
+                )
             )
             self._apply_stock(
                 items,
@@ -230,6 +244,7 @@ class MariadbSaleRepository:
                 movement_type=MovementType.SALE_CANCEL,
                 note=f"Anulación venta {sale_id}",
                 when=now,
+                user_id=user_id,
             )
             self._session.commit()
         except Exception:
@@ -261,6 +276,9 @@ class MariadbSaleRepository:
             total_snapshot=Decimal(str(row.total_amount)),
             is_cancelled=bool(row.is_cancelled),
             cancelled_at=row.cancelled_at,
+            user_id=row.user_id,
+            cancelled_by_user_id=row.cancelled_by_user_id,
+            cancel_authorized_by_user_id=row.cancel_authorized_by_user_id,
         )
 
     def _load_payments(self, sale_ids: list[str]) -> dict[str, list[SalePayment]]:

@@ -33,14 +33,17 @@ from backend_trade_manager.domain.models.cash_close import CashCloseSummary
 from backend_trade_manager.domain.models.cash_movement import CashMovement, CashMovementType
 from backend_trade_manager.domain.models.profit import ProfitSummary
 from backend_trade_manager.domain.ports.payment_method_repository import PaymentMethodRepository
+from backend_trade_manager.domain.ports.user_repository import UserRepository
 from backend_trade_manager.infrastructure.persistence.mariadb_cash_repository import MariadbCashRepository
 from backend_trade_manager.infrastructure.web.dependencies import (
     get_cash_repo,
     get_payment_method_repo,
     get_session,
+    get_user_repo,
     require_auth,
+    resolve_supervisor,
 )
-from backend_trade_manager.infrastructure.web.schemas import parse_decimal
+from backend_trade_manager.infrastructure.web.schemas import SupervisorCredentials, parse_decimal
 
 router = APIRouter(prefix="/api/cash", tags=["cash"])
 
@@ -82,6 +85,8 @@ class AddMovementRequest(BaseModel):
     movement_type: CashMovementType
     amount: str  # positivo = ingreso (INCOME), negativo = egreso (resto de tipos)
     description: str
+    # Obligatorio para egresos si quien los registra no es admin.
+    supervisor: Optional[SupervisorCredentials] = None
 
 
 class MovementResponse(BaseModel):
@@ -91,6 +96,8 @@ class MovementResponse(BaseModel):
     amount: str
     description: str
     created_at: str
+    user_name: Optional[str]
+    authorized_by_name: Optional[str]
 
 
 # ---------------------------------------------------------------------------
@@ -207,11 +214,12 @@ def _profit_fields(profit: ProfitSummary) -> dict:
     }
 
 
-def _movement_response(m: CashMovement) -> MovementResponse:
+def _movement_response(m: CashMovement, users: dict[int, str]) -> MovementResponse:
     """Serializa un movimiento manual de caja.
 
     Args:
         m: Movimiento persistido.
+        users: Nombres de usuario por id (``user_name`` y ``authorized_by_name``).
 
     Returns:
         MovementResponse.
@@ -223,6 +231,10 @@ def _movement_response(m: CashMovement) -> MovementResponse:
         amount=str(m.amount),
         description=m.description,
         created_at=m.created_at.isoformat(),
+        user_name=users.get(m.user_id) if m.user_id is not None else None,
+        authorized_by_name=(
+            users.get(m.authorized_by_user_id) if m.authorized_by_user_id is not None else None
+        ),
     )
 
 
@@ -312,27 +324,42 @@ def add_movement(
     body: AddMovementRequest,
     session: Session = Depends(get_session),
     cash_repo: MariadbCashRepository = Depends(get_cash_repo),
-    _auth: dict = Depends(require_auth),
+    user_repo: UserRepository = Depends(get_user_repo),
+    auth: dict = Depends(require_auth),
 ):
-    """Registra un movimiento manual tipado (+ ingreso, − egreso)."""
+    """Registra un movimiento manual tipado (+ ingreso, − egreso).
+
+    Los egresos (WITHDRAWAL, EXPENSE, SUPPLIER_PAYMENT) de un operador
+    necesitan la autorización de un admin (``supervisor``).
+
+    Raises:
+        HTTPException 401/403/429: Falta la autorización o es inválida.
+    """
     amount = parse_decimal(body.amount, "amount")
     cash_close = cash_repo.get_by_id(body.cash_close_id)
     if cash_close is None:
         raise HTTPException(status_code=404, detail="Sesión de caja no encontrada.")
     if not cash_close.is_open:
         raise HTTPException(status_code=409, detail="La sesión de caja está cerrada.")
+    authorized_by = (
+        resolve_supervisor(auth, body.supervisor, user_repo)
+        if body.movement_type.requires_supervisor
+        else None
+    )
     try:
         movement = AddCashMovement(cash_repo).execute(
             cash_close_id=body.cash_close_id,
             movement_type=body.movement_type,
             amount=amount,
             description=body.description,
+            user_id=auth["user_id"],
+            authorized_by_user_id=authorized_by,
         )
         session.commit()
     except ValueError as exc:
         session.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    return _movement_response(movement)
+    return _movement_response(movement, user_repo.get_names([auth["user_id"], authorized_by]))
 
 
 @router.get("/history")
@@ -341,6 +368,7 @@ def list_cash_history(
     end: str = Query(..., description="Fecha fin YYYY-MM-DD"),
     cash_repo: MariadbCashRepository = Depends(get_cash_repo),
     pm_repo: PaymentMethodRepository = Depends(get_payment_method_repo),
+    user_repo: UserRepository = Depends(get_user_repo),
     _auth: dict = Depends(require_auth),
 ):
     """Lista las sesiones de caja abiertas dentro del rango de fechas."""
@@ -351,6 +379,7 @@ def list_cash_history(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
+    users = user_repo.get_names(s.cash_close.user_id for s in summaries)
     result = []
     for s in summaries:
         cc = s.cash_close
@@ -358,6 +387,7 @@ def list_cash_history(
             {
                 "id": cc.id,
                 "user_id": cc.user_id,
+                "user_name": users.get(cc.user_id),
                 "opened_at": cc.opened_at.isoformat(),
                 "closed_at": cc.closed_at.isoformat() if cc.closed_at else None,
                 "is_open": cc.is_open,
@@ -378,7 +408,12 @@ def list_cash_history(
 def list_movements_for_close(
     cash_close_id: int,
     cash_repo: MariadbCashRepository = Depends(get_cash_repo),
+    user_repo: UserRepository = Depends(get_user_repo),
     _auth: dict = Depends(require_auth),
 ):
-    """Lista los movimientos manuales de una sesión de caja."""
-    return [_movement_response(m) for m in cash_repo.list_by_cash_close(cash_close_id)]
+    """Lista los movimientos manuales de una sesión de caja, con quién los registró."""
+    movements = cash_repo.list_by_cash_close(cash_close_id)
+    users = user_repo.get_names(
+        uid for m in movements for uid in (m.user_id, m.authorized_by_user_id)
+    )
+    return [_movement_response(m, users) for m in movements]

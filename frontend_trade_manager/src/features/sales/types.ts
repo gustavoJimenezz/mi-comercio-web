@@ -71,6 +71,12 @@ export interface SaleHistoryItem {
   total_amount: string
   is_cancelled: boolean
   cancelled_at: string | null
+  /** Usuario que registró la venta. */
+  user_name: string | null
+  /** Usuario que la anuló (`null` si no está anulada o es anterior a la auditoría). */
+  cancelled_by_name: string | null
+  /** Administrador que autorizó la anulación de un operador (`null` si la anuló un admin). */
+  cancel_authorized_by_name: string | null
   payments: SaleHistoryPayment[]
   items: SaleHistoryLine[]
 }

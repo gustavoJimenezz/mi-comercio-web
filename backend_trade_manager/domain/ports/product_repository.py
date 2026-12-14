@@ -60,7 +60,7 @@ class ProductRepository(Protocol):
         """
         ...
 
-    def save(self, product: Product) -> Product:
+    def save(self, product: Product, user_id: Optional[int] = None) -> Product:
         """Persiste el producto y sus variantes (INSERT o UPDATE).
 
         Si cambia el ``current_cost`` de una variante existente, la
@@ -68,6 +68,7 @@ class ProductRepository(Protocol):
 
         Args:
             product: Agregado a persistir.
+            user_id: Usuario que hace el cambio (queda en ``price_history``).
 
         Returns:
             Product con ids asignados.
@@ -88,11 +89,14 @@ class ProductRepository(Protocol):
         """
         ...
 
-    def save_variant(self, variant: ProductVariant) -> ProductVariant:
+    def save_variant(
+        self, variant: ProductVariant, user_id: Optional[int] = None
+    ) -> ProductVariant:
         """Persiste una variante suelta (registra ``price_history`` si cambió el costo).
 
         Args:
             variant: Variante con ``product_id`` asignado.
+            user_id: Usuario que hace el cambio (queda en ``price_history``).
 
         Returns:
             Variante con id asignado.

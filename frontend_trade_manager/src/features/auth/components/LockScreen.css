@@ -1,0 +1,15 @@
+.lock-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(6px);
+}
+
+.lock-screen-card { width: 360px; }
+.lock-screen-title { font-size: 20px; font-weight: 700; margin: 0 0 4px; text-align: center; }
+.lock-screen-user { text-align: center; color: var(--text-secondary); margin: 0 0 16px; }
+.lock-screen-switch { margin-top: 8px; }

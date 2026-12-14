@@ -21,6 +21,8 @@ export interface StockMovementResponse {
   quantity_delta: string
   note: string | null
   created_at: string
+  /** Usuario que originó el movimiento (`null` si es anterior a la auditoría). */
+  user_name: string | null
 }
 
 /** Reposición hecha en esta sesión de la pantalla (solo cliente). */

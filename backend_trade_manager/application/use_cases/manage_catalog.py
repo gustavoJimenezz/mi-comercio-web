@@ -112,12 +112,15 @@ class _CatalogUseCase:
         self._product_repo = product_repo
         self._movement_repo = movement_repo
 
-    def _register_initial_stock(self, variant: ProductVariant, quantity: Decimal) -> None:
+    def _register_initial_stock(
+        self, variant: ProductVariant, quantity: Decimal, user_id: int
+    ) -> None:
         """Registra el stock inicial como RESTOCK.
 
         Args:
             variant: Variante ya persistida (con id).
             quantity: Stock inicial.
+            user_id: Usuario que da de alta la variante.
         """
         qty = to_quantity(quantity)
         if qty > 0:
@@ -127,6 +130,7 @@ class _CatalogUseCase:
                     movement_type=MovementType.RESTOCK,
                     quantity_delta=qty,
                     note="Stock inicial",
+                    user_id=user_id,
                 )
             )
             variant.stock = variant.stock + qty
@@ -140,6 +144,8 @@ class CreateProduct(_CatalogUseCase):
         name: str,
         variants: list[VariantInput],
         category_id: Optional[int] = None,
+        *,
+        user_id: int,
     ) -> Product:
         """Crea el producto.
 
@@ -147,6 +153,7 @@ class CreateProduct(_CatalogUseCase):
             name: Nombre del producto.
             variants: Variantes (al menos una).
             category_id: Categoría opcional.
+            user_id: Usuario que da de alta el producto.
 
         Returns:
             Producto persistido.
@@ -160,21 +167,22 @@ class CreateProduct(_CatalogUseCase):
         built = [(spec, spec.build()) for spec in variants]
         for _, variant in built:
             product.add_variant(variant)
-        self._product_repo.save(product)
+        self._product_repo.save(product, user_id)
         for spec, variant in built:
-            self._register_initial_stock(variant, spec.initial_stock)
+            self._register_initial_stock(variant, spec.initial_stock, user_id)
         return product
 
 
 class AddVariant(_CatalogUseCase):
     """Agrega una variante a un producto existente."""
 
-    def execute(self, product_id: int, spec: VariantInput) -> ProductVariant:
+    def execute(self, product_id: int, spec: VariantInput, *, user_id: int) -> ProductVariant:
         """Agrega la variante.
 
         Args:
             product_id: Producto padre.
             spec: Datos de la variante.
+            user_id: Usuario que agrega la variante.
 
         Returns:
             Variante persistida.
@@ -188,6 +196,6 @@ class AddVariant(_CatalogUseCase):
             raise NotFoundError(f"Producto id={product_id} no encontrado.")
         variant = spec.build(product_id=product.id)
         product.add_variant(variant)
-        self._product_repo.save(product)
-        self._register_initial_stock(variant, spec.initial_stock)
+        self._product_repo.save(product, user_id)
+        self._register_initial_stock(variant, spec.initial_stock, user_id)
         return variant

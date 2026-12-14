@@ -2,7 +2,8 @@
 
 Crea y configura la aplicación FastAPI con:
 - Lifespan: configure_mappings, engine MariaDB, verificación de esquema
-- SessionMiddleware para autenticación por cookie
+- Autenticación en dos capas (equipo autorizado con Google + sesión con PIN
+  en la base); ``SessionMiddleware`` solo guarda el estado temporal de OAuth
 - CORS para desarrollo con Vite (:5173)
 - Todos los routers registrados bajo /api/
 - Archivos estáticos del bundle React (frontend_trade_manager/dist/)
@@ -28,6 +29,11 @@ from backend_trade_manager.infrastructure.persistence.database import (
 from backend_trade_manager.infrastructure.persistence.mappings import configure_mappings
 from backend_trade_manager.infrastructure.web.logging_config import setup_logging
 from backend_trade_manager.infrastructure.web.routers import admin, auth, cash, import_, pos, reports, settings
+from backend_trade_manager.infrastructure.web.security import (
+    OAUTH_STATE_COOKIE,
+    create_oauth,
+    load_auth_config,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -122,8 +128,13 @@ def create_app() -> FastAPI:
 
     Returns:
         FastAPI app lista para ser ejecutada por uvicorn.
+
+    Raises:
+        RuntimeError: Si falta la configuración de autenticación
+            (``SECRET_KEY``, ``GOOGLE_*``, ``PUBLIC_BASE_URL``).
     """
     setup_logging()
+    auth_config = load_auth_config()
 
     app = FastAPI(
         title="Kiosco POS",
@@ -135,9 +146,20 @@ def create_app() -> FastAPI:
         redoc_url="/api/redoc",
     )
 
+    app.state.auth_config = auth_config
+    app.state.oauth = create_oauth(auth_config)
+
     # --- Middlewares --------------------------------------------------------
-    secret_key = os.environ.get("SECRET_KEY", "dev-secret-change-in-production")
-    app.add_middleware(SessionMiddleware, secret_key=secret_key, max_age=86400)
+    # Solo para el state/nonce del login con Google (10 min). Las sesiones de
+    # usuario viven en la tabla user_sessions, no en esta cookie.
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=auth_config.secret_key,
+        session_cookie=OAUTH_STATE_COOKIE,
+        max_age=600,
+        same_site="lax",
+        https_only=auth_config.cookie_secure,
+    )
 
     # CORS: permitir Vite dev server en desarrollo (:5173)
     # En producción el frontend se sirve desde el mismo origen, CORS no es necesario

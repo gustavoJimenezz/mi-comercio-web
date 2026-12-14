@@ -1,6 +1,6 @@
 # Contrato de la API REST — POS genérico
 
-Versión del esquema: migración Alembic `0004_cash_movement_type`.
+Versión del esquema: migración Alembic `0007_device_auth_days`.
 Código fuente: `backend_trade_manager/infrastructure/web/routers/`. Hay documentación interactiva (OpenAPI) en `/api/docs`.
 
 ## Índice
@@ -14,7 +14,7 @@ Código fuente: `backend_trade_manager/infrastructure/web/routers/`. Hay documen
 7. [Administración — stock](#7-administración--stock)
 8. [Administración — categorías](#8-administración--categorías)
 9. [Administración — medios de pago](#9-administración--medios-de-pago)
-10. [Administración — ventas y usuarios](#10-administración--ventas-y-usuarios)
+10. [Administración — ventas, usuarios y equipos](#10-administración--ventas-usuarios-y-equipos)
 11. [Importación masiva — `/api/import`](#11-importación-masiva--apiimport)
 12. [Tipos compartidos](#12-tipos-compartidos)
 13. [Flujo típico de una caja](#13-flujo-típico-de-una-caja)
@@ -43,13 +43,34 @@ Los montos y las cantidades **nunca viajan como `number`**. Esto evita errores d
 - Si el valor no es numérico, la respuesta es **422**.
 
 ### Sesión y autenticación
-- La autenticación usa una cookie de sesión firmada (`SessionMiddleware`) que dura 24 h.
+La autenticación tiene dos capas, cada una con su cookie (HttpOnly, `SameSite=Lax`, `Secure` en producción). Las cookies solo llevan un token aleatorio; equipo y sesión se validan contra la base en cada request.
+
+| Cookie | Capa | Cómo se obtiene | Duración |
+|--------|------|-----------------|----------|
+| `pos_device` | Equipo autorizado | Ingreso con una cuenta Google habilitada (`/api/auth/google/login`) | `device_auth_days` días desde la autorización (7 por defecto, configurable en `/api/settings`), o hasta que un admin la revoque |
+| `pos_session` | Usuario | `POST /api/auth/login` con usuario + PIN, desde un equipo autorizado | 12 h; se bloquea tras `idle_timeout_minutes` sin actividad |
+
 - El cliente tiene que enviar las cookies en cada request (`credentials: 'include'`).
+- El rol se lee siempre de la base: desactivar un usuario o revocar un equipo tiene efecto inmediato.
+- 5 PIN incorrectos seguidos bloquean al usuario 5 minutos (**429**). Vale para login, desbloqueo y supervisor.
 - CORS habilitado para `http://localhost:5173` (dev de Vite).
 - En este documento, la columna **Auth** de cada endpoint dice qué permiso pide:
-  - `público`: sin sesión.
-  - `auth`: cualquier usuario logueado.
-  - `admin`: rol `admin`.
+  - `público`: sin equipo ni sesión.
+  - `device`: equipo autorizado, sin sesión de usuario.
+  - `auth`: sesión de cualquier usuario, desbloqueada.
+  - `admin`: sesión con rol `admin`, desbloqueada.
+
+### Autorización de supervisor
+Algunas acciones de un operador (rol distinto de `admin`) requieren que un administrador presente las autorice con su PIN, dentro del mismo request y sin cambiar la sesión. Se envía en el campo `supervisor` del body:
+
+```json
+{ "supervisor": { "user_id": 1, "pin": "1234" } }
+```
+
+- Si quien opera es admin, `supervisor` se ignora y puede omitirse.
+- Acciones que lo exigen: anular una venta (`POST /api/sales/{id}/cancel`) y los egresos de caja (`POST /api/cash/movements` con `EXPENSE`, `WITHDRAWAL` o `SUPPLIER_PAYMENT`).
+- Errores: **403** si falta o el usuario indicado no es admin, **401** si el PIN es incorrecto, **429** si el admin está bloqueado por intentos.
+- Quien autorizó queda registrado (`cancel_authorized_by_name`, `authorized_by_name`).
 
 ### Errores
 Los errores de negocio responden con este formato:
@@ -67,11 +88,13 @@ Los errores de validación de esquema de Pydantic (un campo faltante o con tipo 
 | Código | Significado |
 |--------|-------------|
 | 400 | Datos inválidos para la regla de negocio (ej: nombre vacío, código de barras duplicado) |
-| 401 | Sin sesión o PIN incorrecto |
-| 403 | La sesión no tiene rol `admin` |
+| 401 | Equipo no autorizado, sin sesión, o PIN incorrecto |
+| 403 | La sesión no tiene rol `admin`, o falta la autorización de supervisor |
 | 404 | Recurso inexistente |
 | 409 | Conflicto de estado (sin caja abierta, venta ya anulada, importación en curso, caja cerrada) |
 | 422 | Número inválido, cantidad o pago inválido, esquema inválido |
+| 423 | Sesión bloqueada (pantalla de bloqueo): desbloquear con `POST /api/auth/unlock` |
+| 429 | Usuario bloqueado temporalmente por PIN incorrectos |
 
 ### Reglas de dominio que afectan al cliente
 - **Unidades fraccionables:** `KG`, `GR`, `LT`, `ML`, `MT`, `CM`, `M2` aceptan decimales. Cualquier otra unidad (ej: `UN`) solo acepta cantidades enteras.
@@ -86,54 +109,84 @@ Los errores de validación de esquema de Pydantic (un campo faltante o con tipo 
 
 | Método | Ruta | Auth | Descripción |
 |--------|------|------|-------------|
-| GET | `/api/auth/users` | público | Lista los usuarios activos para la pantalla de login |
-| POST | `/api/auth/login` | público | Login con PIN |
-| POST | `/api/auth/logout` | público | Cierra la sesión |
-| POST | `/api/auth/verify-admin-pin` | público | Verifica el PIN de cualquier admin, sin cambiar la sesión |
-| GET | `/api/auth/me` | auth | Devuelve los datos de la sesión activa |
+| GET | `/api/auth/device` | público | Indica si el navegador es un equipo autorizado |
+| GET | `/api/auth/google/login` | público | Redirige al login de Google (navegación, no `fetch`) |
+| GET | `/api/auth/google/callback` | público | Retorno de Google: autoriza el equipo y vuelve a `/` |
+| GET | `/api/auth/users` | device | Lista los usuarios activos para el selector de login |
+| POST | `/api/auth/login` | device | Login con usuario + PIN |
+| POST | `/api/auth/logout` | público | Cierra la sesión del usuario (el equipo sigue autorizado) |
+| GET | `/api/auth/me` | sesión | Datos de la sesión, aunque esté bloqueada |
+| POST | `/api/auth/lock` | sesión | Bloquea la pantalla |
+| POST | `/api/auth/unlock` | sesión | Desbloquea con el PIN del usuario de la sesión |
+
+`sesión`: sesión vigente en este equipo, esté o no bloqueada.
+
+### GET `/api/auth/device`
+**200**: si está autorizado, además renueva la cookie `pos_device`.
+```json
+{ "authorized": true, "google_email": "dueno@gmail.com", "expires_at": "2026-12-21T09:00:00" }
+```
+`google_email` es la cuenta que autorizó el equipo y `expires_at`, cuándo vence (`null` si no está autorizado). Un equipo deja de estar autorizado cuando vence su plazo (`device_auth_days`), si un admin lo revoca o si la cuenta sale de `GOOGLE_ALLOWED_EMAILS`.
+
+### GET `/api/auth/google/login`
+**302** a Google, con selector de cuenta. El `redirect_uri` es `{PUBLIC_BASE_URL}/api/auth/google/callback` y tiene que estar registrado en Google Cloud.
+
+### GET `/api/auth/google/callback`
+- **303** a `/` con la cookie `pos_device` si la cuenta tiene el email verificado y está en `GOOGLE_ALLOWED_EMAILS`. Si el navegador ya tenía una autorización (vencida o no), la revoca: cada navegador tiene una sola. Borra la cookie `pos_session` previa.
+- **303** a `/?device_error=<mensaje>` si la cuenta no está habilitada o falló el intercambio con Google.
 
 ### GET `/api/auth/users`
 **200**
 ```json
 [ { "id": 1, "name": "Administrador", "role": "admin" } ]
 ```
+**401**: el equipo no está autorizado.
 
 ### POST `/api/auth/login`
 **Request**
 ```json
 { "user_id": 1, "pin": "1234" }
 ```
-**200**: además setea la cookie de sesión.
+**200**: setea la cookie `pos_session` y cierra la sesión anterior de este navegador, si había una (ej: un operador que pasa al panel de administrador).
 ```json
-{ "user_id": 1, "user_name": "Administrador", "user_role": "admin" }
+{ "user_id": 1, "user_name": "Administrador", "user_role": "admin", "idle_timeout_minutes": 20 }
 ```
-**401**: PIN incorrecto o usuario inexistente.
+- `idle_timeout_minutes`: minutos sin actividad tras los que el cliente bloquea la pantalla. El servidor aplica el mismo límite.
+
+| Código | Cuándo |
+|--------|--------|
+| 401 | Equipo no autorizado, o usuario/PIN incorrecto (mismo mensaje para ambos) |
+| 429 | Usuario bloqueado por 5 PIN incorrectos seguidos (5 minutos) |
 
 ### POST `/api/auth/logout`
-**200**
+**200**: revoca la sesión y borra la cookie `pos_session`.
 ```json
 { "detail": "Sesión cerrada." }
 ```
 
-### POST `/api/auth/verify-admin-pin`
-Sirve para autorizar una acción puntual (elevación) sin cambiar de usuario.
+### GET `/api/auth/me`
+**200**
+```json
+{ "user_id": 1, "user_name": "Administrador", "user_role": "admin", "idle_timeout_minutes": 20, "locked": false }
+```
+- `locked: true` indica que la pantalla está bloqueada: el resto de los endpoints responde **423** hasta desbloquear.
 
+**401**: equipo no autorizado o sin sesión vigente.
+
+### POST `/api/auth/lock`
+**204**: bloquea la sesión. El servidor también la bloquea solo cuando pasan `idle_timeout_minutes` sin requests.
+
+### POST `/api/auth/unlock`
 **Request**
 ```json
 { "pin": "1234" }
 ```
-**200**
-```json
-{ "ok": true }
-```
-**401**: el PIN no corresponde a ningún admin activo.
+**200**: mismo formato que el login. Solo acepta el PIN del usuario de la sesión; para entrar con otro usuario, `logout` y `login`.
 
-### GET `/api/auth/me`
-**200**
-```json
-{ "user_id": 1, "user_name": "Administrador", "user_role": "admin" }
-```
-**401**: no hay sesión.
+| Código | Cuándo |
+|--------|--------|
+| 401 | PIN incorrecto, o sin sesión |
+| 429 | Usuario bloqueado por intentos |
 
 ---
 
@@ -142,7 +195,7 @@ Sirve para autorizar una acción puntual (elevación) sin cambiar de usuario.
 | Método | Ruta | Auth | Descripción |
 |--------|------|------|-------------|
 | GET | `/api/settings` | auth | Devuelve la configuración del negocio |
-| PUT | `/api/settings` | admin | Cambia `business_mode` |
+| PUT | `/api/settings` | admin | Cambia `business_mode` y/o `device_auth_days` |
 
 `business_mode` **solo cambia la interfaz**: la API se comporta igual en todos los modos.
 
@@ -158,17 +211,22 @@ Sirve para autorizar una acción puntual (elevación) sin cambiar de usuario.
 {
   "business_mode": "SIMPLE",
   "available_modes": ["SIMPLE", "VARIANTS", "WEIGHTED"],
+  "device_auth_days": 7,
+  "device_auth_days_range": [1, 365],
   "updated_at": "2026-12-03T10:00:00"
 }
 ```
+- `device_auth_days`: cada cuántos días un equipo autorizado tiene que volver a ingresar con Google. `device_auth_days_range` es el mínimo y el máximo aceptados.
 
 ### PUT `/api/settings`
-**Request**: el valor no distingue mayúsculas de minúsculas.
+**Request**: actualización parcial, los campos omitidos no cambian. `business_mode` no distingue mayúsculas de minúsculas.
 ```json
-{ "business_mode": "WEIGHTED" }
+{ "business_mode": "WEIGHTED", "device_auth_days": 14 }
 ```
+- Cambiar `device_auth_days` también afecta a los equipos ya autorizados: su vencimiento se calcula desde la fecha de autorización con el plazo vigente. Acortarlo puede dejar vencidos equipos en el momento.
+
 **200**: mismo formato que el GET.
-**422**: modo inválido.
+**422**: modo inválido o `device_auth_days` fuera de rango.
 
 ---
 
@@ -276,6 +334,9 @@ Devuelve las ventas del día, de la más reciente a la más antigua, incluidas l
     "total_amount": "17800.00",
     "is_cancelled": false,
     "cancelled_at": null,
+    "user_name": "Ana",
+    "cancelled_by_name": null,
+    "cancel_authorized_by_name": null,
     "payments": [
       { "payment_method_id": 1, "payment_method_name": "Efectivo", "amount": "7800.00" }
     ],
@@ -293,7 +354,8 @@ Devuelve las ventas del día, de la más reciente a la más antigua, incluidas l
   }
 ]
 ```
-- `cash_close_id` es la caja en la que se registró la venta. Solo se pueden anular las ventas de la caja abierta (ver `DELETE /api/sales/{sale_id}`).
+- `cash_close_id` es la caja en la que se registró la venta. Solo se pueden anular las ventas de la caja abierta (ver `POST /api/sales/{sale_id}/cancel`).
+- `user_name` es el usuario que registró la venta y `cancelled_by_name`, el que la anuló (`null` si no está anulada). `cancel_authorized_by_name` es el admin que autorizó la anulación de un operador (`null` si la anuló un admin). Los usuarios dados de baja siguen apareciendo con su nombre. En las anulaciones anteriores a la auditoría por usuario, `cancelled_by_name` es `null`.
 
 **400**: formato de fecha inválido.
 
@@ -395,22 +457,25 @@ Bloquea la caja (las ventas en curso terminan antes de cerrar) y calcula la rent
 | `SUPPLIER_PAYMENT` | − | Pago a proveedor por mercadería (ya cuenta como costo al venderse) | No |
 
 ```json
-{ "cash_close_id": 1, "movement_type": "EXPENSE", "amount": "-300.00", "description": "Flete" }
+{ "cash_close_id": 1, "movement_type": "EXPENSE", "amount": "-300.00", "description": "Flete", "supervisor": { "user_id": 1, "pin": "1234" } }
 ```
+- `supervisor`: obligatorio para los egresos (`EXPENSE`, `WITHDRAWAL`, `SUPPLIER_PAYMENT`) si quien los registra no es admin. Ver [Autorización de supervisor](#autorización-de-supervisor).
+
 **200**
 ```json
-{ "id": 3, "cash_close_id": 1, "movement_type": "EXPENSE", "amount": "-300.00", "description": "Flete", "created_at": "2026-12-03T15:20:00" }
+{ "id": 3, "cash_close_id": 1, "movement_type": "EXPENSE", "amount": "-300.00", "description": "Flete", "created_at": "2026-12-03T15:20:00", "user_name": "Ana", "authorized_by_name": "Administrador" }
 ```
 
 | Código | Cuándo |
 |--------|--------|
 | 400 | Monto cero, descripción vacía o signo que no coincide con el tipo |
+| 401 / 403 / 429 | Autorización de supervisor faltante o inválida (solo egresos de un operador) |
 | 422 | `movement_type` ausente o inválido |
 | 404 | La caja no existe |
 | 409 | La caja está cerrada |
 
 ### GET `/api/cash/movements/{cash_close_id}`
-**200**: lista de movimientos con el mismo formato que la respuesta del POST, ordenados por fecha ascendente.
+**200**: lista de movimientos con el mismo formato que la respuesta del POST, ordenados por fecha ascendente. `user_name` es el usuario que registró el movimiento y `authorized_by_name`, el admin que lo autorizó (`null` si no hizo falta).
 
 ### GET `/api/cash/history?start=YYYY-MM-DD&end=YYYY-MM-DD`
 Devuelve las cajas **abiertas** dentro del rango (ambos extremos incluidos), de la más reciente a la más antigua.
@@ -421,6 +486,7 @@ Devuelve las cajas **abiertas** dentro del rango (ambos extremos incluidos), de 
   {
     "id": 1,
     "user_id": 1,
+    "user_name": "Ana",
     "opened_at": "2026-12-03T08:00:00",
     "closed_at": "2026-12-03T23:00:00",
     "is_open": false,
@@ -442,6 +508,7 @@ Devuelve las cajas **abiertas** dentro del rango (ambos extremos incluidos), de 
   }
 ]
 ```
+- `user_name` es el usuario que abrió la caja.
 - Si la caja sigue abierta, `closing_amount`, `cash_difference`, `gross_profit`, `total_cost_estimate`, `net_profit` y `margin_percent` vienen en `null`. `expenses_total` siempre viene.
 - `gross_profit` y `total_cost_estimate` son los valores guardados al cerrar: no cambian aunque después cambien los costos o se anule una venta.
 - **400**: fecha inválida, o `start` posterior a `end`.
@@ -592,10 +659,11 @@ Tipos de movimiento:
 **200**: lista de movimientos, del más reciente al más antiguo.
 ```json
 [
-  { "id": 4, "variant_id": 1, "movement_type": "SALE_CANCEL", "quantity_delta": "0.350", "note": "Anulación venta 6b3f…", "created_at": "2026-12-03T22:20:00" },
-  { "id": 3, "variant_id": 1, "movement_type": "ADJUSTMENT", "quantity_delta": "-0.150", "note": "merma", "created_at": "2026-12-03T22:15:00" }
+  { "id": 4, "variant_id": 1, "movement_type": "SALE_CANCEL", "quantity_delta": "0.350", "note": "Anulación venta 6b3f…", "created_at": "2026-12-03T22:20:00", "user_name": "Administrador" },
+  { "id": 3, "variant_id": 1, "movement_type": "ADJUSTMENT", "quantity_delta": "-0.150", "note": "merma", "created_at": "2026-12-03T22:15:00", "user_name": "Ana" }
 ]
 ```
+`user_name` es el usuario que originó el movimiento (quien vendió, anuló, repuso, ajustó o importó). Es `null` en los movimientos anteriores a la auditoría por usuario.
 
 ### POST `/api/variants/{variant_id}/stock-movements`
 Hay que enviar **exactamente uno** de estos dos campos: `quantity_delta` o `target_stock`.
@@ -625,7 +693,7 @@ Hay que enviar **exactamente uno** de estos dos campos: `quantity_delta` o `targ
 
 **201**
 ```json
-{ "id": 5, "variant_id": 1, "movement_type": "ADJUSTMENT", "quantity_delta": "-0.150", "note": "Conteo de inventario", "created_at": "2026-12-03T22:15:00" }
+{ "id": 5, "variant_id": 1, "movement_type": "ADJUSTMENT", "quantity_delta": "-0.150", "note": "Conteo de inventario", "created_at": "2026-12-03T22:15:00", "user_name": "Ana" }
 ```
 
 ---
@@ -687,15 +755,23 @@ Un medio deshabilitado no se puede usar en ventas nuevas (422), pero sigue apare
 
 ---
 
-## 10. Administración — ventas y usuarios
+## 10. Administración — ventas, usuarios y equipos
 
 | Método | Ruta | Auth | Descripción |
 |--------|------|------|-------------|
-| DELETE | `/api/sales/{sale_id}` | admin | Anula una venta |
+| POST | `/api/sales/{sale_id}/cancel` | auth (+ supervisor si no es admin) | Anula una venta |
 | GET | `/api/users` | admin | Lista los usuarios activos |
+| GET | `/api/devices` | admin | Lista los equipos autorizados |
+| DELETE | `/api/devices/{device_id}` | admin | Revoca un equipo y cierra sus sesiones |
 
-### DELETE `/api/sales/{sale_id}`
-- Marca la venta como anulada (`is_cancelled = true`, `cancelled_at = ahora`).
+### POST `/api/sales/{sale_id}/cancel`
+**Request**: `supervisor` es obligatorio si quien anula no es admin (ver [Autorización de supervisor](#autorización-de-supervisor)).
+```json
+{ "supervisor": { "user_id": 1, "pin": "1234" } }
+```
+Un admin puede enviar `{}`.
+
+- Marca la venta como anulada (`is_cancelled = true`, `cancelled_at = ahora`) y registra quién la anuló y, si corresponde, quién la autorizó.
 - Repone el stock con movimientos `SALE_CANCEL`.
 - Solo se pueden anular ventas de la **caja abierta**. Así la venta deja de contar en los totales por medio de pago, el efectivo esperado y `/api/cash/profit`, y el cierre de esa caja ya no la incluye. Las cajas cerradas no cambian.
 - Bloquea la caja abierta hasta terminar la anulación, para que no se cierre en medio.
@@ -704,6 +780,7 @@ Un medio deshabilitado no se puede usar en ventas nuevas (422), pero sigue apare
 |--------|--------|
 | 204 | Venta anulada |
 | 400 | UUID inválido |
+| 401 / 403 / 429 | Autorización de supervisor faltante o inválida |
 | 404 | La venta no existe |
 | 409 | La venta ya estaba anulada, o pertenece a una caja cerrada (o no hay caja abierta) |
 
@@ -712,6 +789,31 @@ Un medio deshabilitado no se puede usar en ventas nuevas (422), pero sigue apare
 ```json
 [ { "id": 1, "name": "Administrador", "role": "admin", "is_active": true } ]
 ```
+
+### GET `/api/devices`
+Equipos vigentes (sin revocar ni vencer), el usado más recientemente primero.
+
+**200**
+```json
+[
+  {
+    "id": 3,
+    "google_email": "dueno@gmail.com",
+    "label": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) ... Chrome/131.0",
+    "created_at": "2026-12-14T09:00:00",
+    "last_seen_at": "2026-12-14T18:20:00",
+    "expires_at": "2026-12-21T09:00:00",
+    "is_current": true
+  }
+]
+```
+- `label` es el user-agent del navegador. `is_current` marca el equipo desde el que se consulta.
+- `last_seen_at` se actualiza como mucho cada 5 minutos. `expires_at` es `created_at` + `device_auth_days`.
+
+### DELETE `/api/devices/{device_id}`
+**204**: revoca el equipo y todas sus sesiones. Ese navegador vuelve a pedir el ingreso con Google. Revocar el equipo actual cierra la propia sesión.
+
+**404**: el equipo no existe.
 
 ---
 

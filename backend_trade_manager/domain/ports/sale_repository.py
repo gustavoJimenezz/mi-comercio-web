@@ -42,11 +42,16 @@ class SaleRepository(Protocol):
         """
         ...
 
-    def cancel(self, sale_id: UUID) -> None:
+    def cancel(
+        self, sale_id: UUID, user_id: int, authorized_by_user_id: Optional[int] = None
+    ) -> None:
         """Anula la venta, repone stock y registra movimientos SALE_CANCEL.
 
         Args:
             sale_id: UUID de la venta.
+            user_id: Usuario que anula (queda en la venta y en los movimientos).
+            authorized_by_user_id: Administrador que autorizó la anulación, si
+                quien anula no es admin.
 
         Raises:
             ValueError: Si la venta no existe o ya está anulada.

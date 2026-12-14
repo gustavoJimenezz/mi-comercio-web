@@ -51,3 +51,4 @@
 }
 
 .cash-detail-hint { margin: 0; font-size: 13px; color: var(--text-hint); font-style: italic; }
+.cash-detail-authorized { color: var(--text-secondary); font-size: 12px; }

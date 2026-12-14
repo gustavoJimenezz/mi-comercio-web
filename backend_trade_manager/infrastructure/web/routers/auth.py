@@ -1,37 +1,100 @@
-"""Router de autenticación.
+"""Router de autenticación en dos capas.
 
-Endpoints:
-    GET  /api/auth/users            — lista usuarios activos para la pantalla de login
-    POST /api/auth/login            — autentica por user_id + PIN
-    POST /api/auth/logout           — cierra la sesión activa
-    POST /api/auth/verify-admin-pin — verifica un PIN de administrador sin cambiar sesión
+Capa 1 — equipo (Google):
+    GET  /api/auth/device           — ¿este navegador está autorizado? (y hasta cuándo)
+    GET  /api/auth/google/login     — redirige al login de Google
+    GET  /api/auth/google/callback  — autoriza el equipo y vuelve a la app
+
+Capa 2 — operador (PIN, solo en equipos autorizados):
+    GET  /api/auth/users            — usuarios activos para el selector
+    POST /api/auth/login            — inicia sesión con user_id + PIN
+    POST /api/auth/logout           — cierra la sesión
+    GET  /api/auth/me               — sesión activa (401 sin sesión; indica si está bloqueada)
+    POST /api/auth/lock             — bloquea la pantalla
+    POST /api/auth/unlock           — desbloquea con el PIN del usuario de la sesión
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel
+import logging
+from typing import Optional
+from urllib.parse import quote
+
+from authlib.integrations.base_client.errors import OAuthError
+from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi.responses import RedirectResponse
+from pydantic import BaseModel, Field
 
 from backend_trade_manager.application.use_cases.authenticate_user import (
-    AuthenticateUser,
     AuthenticationError,
+    VerifyUserPin,
 )
-from backend_trade_manager.application.use_cases.elevate_to_admin import ElevateToAdmin
+from backend_trade_manager.application.use_cases.authorize_device import (
+    AccountNotAllowedError,
+    AuthorizeDevice,
+)
+from backend_trade_manager.application.use_cases.user_session import (
+    EndSession,
+    LockSession,
+    SessionContext,
+    StartSession,
+    UnlockSession,
+)
+from backend_trade_manager.domain.models.device import Device
+from backend_trade_manager.domain.models.user import User
+from backend_trade_manager.infrastructure.persistence.mariadb_auth_repository import (
+    MariadbDeviceRepository,
+    MariadbUserSessionRepository,
+)
+from backend_trade_manager.infrastructure.persistence.mariadb_store_settings_repository import (
+    MariadbStoreSettingsRepository,
+)
 from backend_trade_manager.infrastructure.persistence.mariadb_user_repository import (
     MariadbUserRepository,
 )
-from backend_trade_manager.infrastructure.web.dependencies import get_user_repo
+from backend_trade_manager.infrastructure.web.dependencies import (
+    get_auth_config,
+    get_current_device,
+    get_device_repo,
+    get_session_context,
+    get_store_settings_repo,
+    get_user_repo,
+    get_user_session_repo,
+    pin_error_to_http,
+    require_device,
+)
+from backend_trade_manager.infrastructure.web.security import (
+    DEVICE_COOKIE,
+    SESSION_COOKIE,
+    AuthConfig,
+    clear_cookie,
+    set_device_cookie,
+    set_session_cookie,
+)
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
+# ---------------------------------------------------------------------------
+# Schemas
+# ---------------------------------------------------------------------------
+
+class DeviceStatusResponse(BaseModel):
+    authorized: bool
+    google_email: Optional[str]
+    # Cuándo vence la autorización (hay que volver a ingresar con Google).
+    expires_at: Optional[str]
+
+
 class LoginRequest(BaseModel):
     user_id: int
-    pin: str
+    pin: str = Field(min_length=1, max_length=32)
 
 
-class AdminPinRequest(BaseModel):
-    pin: str
+class UnlockRequest(BaseModel):
+    pin: str = Field(min_length=1, max_length=32)
 
 
 class UserListItem(BaseModel):
@@ -40,97 +103,219 @@ class UserListItem(BaseModel):
     role: str
 
 
-@router.get("/users", response_model=list[UserListItem])
-def list_users(user_repo: MariadbUserRepository = Depends(get_user_repo)):
-    """Lista usuarios activos para la pantalla de selección de login.
+class SessionUserResponse(BaseModel):
+    user_id: int
+    user_name: str
+    user_role: str
+    idle_timeout_minutes: int
 
-    No expone el PIN ni el hash. Solo id, nombre y rol.
+
+class MeResponse(SessionUserResponse):
+    # True si la pantalla está bloqueada: el resto de los endpoints responde 423.
+    locked: bool
+
+
+def _session_user(user: User) -> SessionUserResponse:
+    """Serializa el usuario de la sesión.
+
+    Args:
+        user: Usuario autenticado.
+
+    Returns:
+        SessionUserResponse.
     """
-    users = user_repo.get_all_active()
+    return SessionUserResponse(
+        user_id=user.id,
+        user_name=user.name,
+        user_role=user.role.value,
+        idle_timeout_minutes=user.idle_timeout_minutes,
+    )
+
+
+def _browser_label(request: Request) -> str:
+    """Descripción corta del navegador para la lista de equipos.
+
+    Args:
+        request: Request HTTP.
+
+    Returns:
+        User-agent recortado (o "Navegador desconocido").
+    """
+    return (request.headers.get("user-agent") or "Navegador desconocido")[:200]
+
+
+# ---------------------------------------------------------------------------
+# Capa 1 — equipo autorizado con Google
+# ---------------------------------------------------------------------------
+
+@router.get("/device", response_model=DeviceStatusResponse)
+def device_status(
+    request: Request,
+    response: Response,
+    device: Optional[Device] = Depends(get_current_device),
+    settings_repo: MariadbStoreSettingsRepository = Depends(get_store_settings_repo),
+    config: AuthConfig = Depends(get_auth_config),
+):
+    """Indica si el navegador es un equipo autorizado vigente (y renueva su cookie)."""
+    if device is None:
+        return DeviceStatusResponse(authorized=False, google_email=None, expires_at=None)
+    set_device_cookie(response, request.cookies[DEVICE_COOKIE], config)
+    expires_at = device.expires_at(settings_repo.get().device_auth_days)
+    return DeviceStatusResponse(
+        authorized=True, google_email=device.google_email, expires_at=expires_at.isoformat()
+    )
+
+
+@router.get("/google/login")
+async def google_login(request: Request, config: AuthConfig = Depends(get_auth_config)):
+    """Redirige a Google para autorizar este navegador.
+
+    Siempre muestra el selector de cuentas: en un equipo compartido no se usa
+    en silencio la cuenta que haya quedado abierta en el navegador.
+    """
+    google = request.app.state.oauth.google
+    return await google.authorize_redirect(
+        request, config.google_redirect_uri, prompt="select_account"
+    )
+
+
+@router.get("/google/callback")
+async def google_callback(
+    request: Request,
+    device_repo: MariadbDeviceRepository = Depends(get_device_repo),
+    config: AuthConfig = Depends(get_auth_config),
+):
+    """Recibe la respuesta de Google, autoriza el equipo y vuelve a la app.
+
+    Ante un error vuelve a ``/?device_error=<mensaje>`` para que la pantalla
+    de ingreso lo muestre.
+    """
+    google = request.app.state.oauth.google
+    try:
+        token = await google.authorize_access_token(request)
+        userinfo = token.get("userinfo") or {}
+        device_token = AuthorizeDevice(device_repo, config.allowed_emails).execute(
+            email=str(userinfo.get("email", "")),
+            email_verified=bool(userinfo.get("email_verified")),
+            google_sub=str(userinfo.get("sub", "")),
+            label=_browser_label(request),
+            previous_token=request.cookies.get(DEVICE_COOKIE),
+        )
+    except AccountNotAllowedError as exc:
+        logger.warning("Cuenta Google rechazada: %s", exc)
+        return RedirectResponse(f"/?device_error={quote(str(exc))}", status_code=303)
+    except OAuthError as exc:
+        logger.warning("Error en el login de Google: %s", exc)
+        return RedirectResponse(
+            f"/?device_error={quote('No se pudo completar el ingreso con Google.')}",
+            status_code=303,
+        )
+
+    logger.info("Equipo autorizado por %s", userinfo.get("email"))
+    redirect = RedirectResponse("/", status_code=303)
+    set_device_cookie(redirect, device_token, config)
+    clear_cookie(redirect, SESSION_COOKIE, config)
+    return redirect
+
+
+# ---------------------------------------------------------------------------
+# Capa 2 — usuario + PIN
+# ---------------------------------------------------------------------------
+
+@router.get("/users", response_model=list[UserListItem])
+def list_users(
+    user_repo: MariadbUserRepository = Depends(get_user_repo),
+    _device: Device = Depends(require_device),
+):
+    """Lista usuarios activos para el selector de login (solo equipos autorizados)."""
     return [
         UserListItem(id=u.id, name=u.name, role=u.role.value)
-        for u in users
+        for u in user_repo.get_all_active()
     ]
 
 
-@router.post("/login")
+@router.post("/login", response_model=SessionUserResponse)
 def login(
-    request: Request,
     body: LoginRequest,
+    request: Request,
+    response: Response,
+    device: Device = Depends(require_device),
     user_repo: MariadbUserRepository = Depends(get_user_repo),
+    session_repo: MariadbUserSessionRepository = Depends(get_user_session_repo),
+    config: AuthConfig = Depends(get_auth_config),
 ):
-    """Autentica al usuario con su PIN y establece la sesión HTTP.
+    """Inicia sesión con usuario + PIN y setea la cookie de sesión.
 
-    Args:
-        body: ``{user_id, pin}`` — el PIN viaja en el body (HTTPS en producción).
-
-    Returns:
-        ``{user_id, user_name, user_role}`` del usuario autenticado.
+    Si el navegador ya tenía una sesión (ej. un operador que pasa al panel de
+    administrador), esa sesión se cierra al iniciar la nueva.
 
     Raises:
-        HTTPException 401: Si el PIN es incorrecto o el usuario no existe.
+        HTTPException 401: Usuario o PIN incorrecto.
+        HTTPException 429: Usuario bloqueado por intentos fallidos.
     """
     try:
-        use_case = AuthenticateUser(user_repo)
-        user = use_case.execute(body.user_id, body.pin)
+        token, user = StartSession(VerifyUserPin(user_repo), session_repo).execute(
+            device, body.user_id, body.pin
+        )
     except AuthenticationError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(exc),
-        ) from exc
-
-    request.session["user_id"] = user.id
-    request.session["user_name"] = user.name
-    request.session["user_role"] = user.role.value
-
-    return {"user_id": user.id, "user_name": user.name, "user_role": user.role.value}
+        raise pin_error_to_http(exc) from exc
+    EndSession(session_repo).execute(request.cookies.get(SESSION_COOKIE))
+    set_session_cookie(response, token, config)
+    return _session_user(user)
 
 
 @router.post("/logout")
-def logout(request: Request):
-    """Cierra la sesión activa limpiando la cookie de sesión."""
-    request.session.clear()
+def logout(
+    request: Request,
+    response: Response,
+    session_repo: MariadbUserSessionRepository = Depends(get_user_session_repo),
+    config: AuthConfig = Depends(get_auth_config),
+):
+    """Cierra la sesión del operador (el equipo sigue autorizado)."""
+    EndSession(session_repo).execute(request.cookies.get(SESSION_COOKIE))
+    clear_cookie(response, SESSION_COOKIE, config)
     return {"detail": "Sesión cerrada."}
 
 
-@router.post("/verify-admin-pin")
-def verify_admin_pin(
-    body: AdminPinRequest,
-    user_repo: MariadbUserRepository = Depends(get_user_repo),
-):
-    """Verifica que el PIN ingresado corresponde a algún administrador activo.
+@router.get("/me", response_model=MeResponse)
+def me(context: SessionContext = Depends(get_session_context)):
+    """Sesión activa, aunque esté bloqueada (``locked``).
 
-    No modifica la sesión. Devuelve 200 si el PIN es válido, 401 si no.
-
-    Args:
-        body: ``{pin}`` — PIN en texto plano.
-
-    Returns:
-        ``{ok: true}`` si el PIN es correcto.
+    Así, al recargar la página con la pantalla bloqueada, el cliente sabe de
+    quién es la sesión y muestra el desbloqueo en vez del login.
 
     Raises:
-        HTTPException 401: Si el PIN no coincide con ningún administrador activo.
+        HTTPException 401: Sin sesión vigente en este equipo.
     """
-    use_case = ElevateToAdmin(user_repo)
-    if not use_case.execute(body.pin):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="PIN incorrecto.",
-        )
-    return {"ok": True}
+    return MeResponse(**_session_user(context.user).model_dump(), locked=context.locked)
 
 
-@router.get("/me")
-def me(request: Request):
-    """Retorna los datos de la sesión activa o 401 si no hay sesión."""
-    user_id = request.session.get("user_id")
-    if not user_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="No autenticado.",
+@router.post("/lock", status_code=status.HTTP_204_NO_CONTENT)
+def lock(
+    context: SessionContext = Depends(get_session_context),
+    session_repo: MariadbUserSessionRepository = Depends(get_user_session_repo),
+):
+    """Bloquea la pantalla; la sesión sigue vigente hasta desbloquearla con PIN."""
+    LockSession(session_repo).execute(context.session)
+
+
+@router.post("/unlock", response_model=SessionUserResponse)
+def unlock(
+    body: UnlockRequest,
+    context: SessionContext = Depends(get_session_context),
+    user_repo: MariadbUserRepository = Depends(get_user_repo),
+    session_repo: MariadbUserSessionRepository = Depends(get_user_session_repo),
+):
+    """Desbloquea la sesión con el PIN de su propio usuario.
+
+    Raises:
+        HTTPException 401: PIN incorrecto.
+        HTTPException 429: Usuario bloqueado por intentos fallidos.
+    """
+    try:
+        user = UnlockSession(VerifyUserPin(user_repo), session_repo).execute(
+            context.session, body.pin
         )
-    return {
-        "user_id": user_id,
-        "user_name": request.session.get("user_name"),
-        "user_role": request.session.get("user_role"),
-    }
+    except AuthenticationError as exc:
+        raise pin_error_to_http(exc) from exc
+    return _session_user(user)

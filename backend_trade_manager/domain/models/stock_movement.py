@@ -46,6 +46,8 @@ class StockMovement:
         quantity_delta: Variación (+ ingreso, − egreso), 3 decimales, ≠ 0.
         note: Observación opcional (máx. 250 caracteres).
         created_at: Momento del movimiento.
+        user_id: Usuario que originó el movimiento (None en registros previos
+            a la auditoría por usuario).
         id: PK asignada por la DB.
     """
 
@@ -54,6 +56,7 @@ class StockMovement:
     quantity_delta: Decimal
     note: Optional[str] = None
     created_at: datetime = field(default_factory=datetime.now)
+    user_id: Optional[int] = None
     id: Optional[int] = field(default=None, compare=False)
 
     def __post_init__(self) -> None:

@@ -10,7 +10,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Optional
 
 from fastapi import HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from backend_trade_manager.domain.models.product import ProductVariant
 from backend_trade_manager.domain.ports.product_repository import VariantView
@@ -129,3 +129,14 @@ def variant_to_admin_response(v: ProductVariant) -> VariantAdminResponse:
         is_low_stock=v.is_low_stock,
         is_active=v.is_active,
     )
+
+
+class SupervisorCredentials(BaseModel):
+    """Administrador que autoriza una acción sensible de un operador.
+
+    Se envía dentro del body de la operación (anular venta, egreso de caja);
+    la sesión no cambia.
+    """
+
+    user_id: int
+    pin: str = Field(min_length=1, max_length=32)

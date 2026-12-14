@@ -10,6 +10,8 @@ Entidades mapeadas:
 - ``StoreSettings`` → ``store_settings``
 - ``CashClose`` → ``cash_closes``
 - ``User`` → ``users``
+- ``Device`` → ``devices``
+- ``UserSession`` → ``user_sessions``
 
 Ventas, ítems, pagos, movimientos de stock/caja, categorías e historial de
 precios se persisten con Core SQL en sus repositorios.
@@ -20,16 +22,20 @@ from __future__ import annotations
 from sqlalchemy.orm import registry, relationship
 
 from backend_trade_manager.domain.models.cash_close import CashClose
+from backend_trade_manager.domain.models.device import Device
 from backend_trade_manager.domain.models.payment_method import PaymentMethod
 from backend_trade_manager.domain.models.product import Product, ProductVariant
 from backend_trade_manager.domain.models.store_settings import StoreSettings
 from backend_trade_manager.domain.models.user import User
+from backend_trade_manager.domain.models.user_session import UserSession
 from .tables import (
     cash_closes_table,
+    devices_table,
     payment_methods_table,
     product_variants_table,
     products_table,
     store_settings_table,
+    user_sessions_table,
     users_table,
 )
 
@@ -67,5 +73,7 @@ def configure_mappings() -> None:
     mapper_registry.map_imperatively(StoreSettings, store_settings_table)
     mapper_registry.map_imperatively(CashClose, cash_closes_table)
     mapper_registry.map_imperatively(User, users_table)
+    mapper_registry.map_imperatively(Device, devices_table)
+    mapper_registry.map_imperatively(UserSession, user_sessions_table)
 
     _mappings_configured = True

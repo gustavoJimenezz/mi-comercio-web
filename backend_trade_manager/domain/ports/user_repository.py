@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional, Protocol
+from typing import Iterable, Optional, Protocol
 
 from backend_trade_manager.domain.models.user import User
 
@@ -29,11 +29,17 @@ class UserRepository(Protocol):
         """
         ...
 
-    def get_all_admins(self) -> list[User]:
-        """Retorna todos los usuarios con rol ADMIN y is_active=True.
+    def get_names(self, user_ids: Iterable[Optional[int]]) -> dict[int, str]:
+        """Resuelve nombres de usuarios, activos o dados de baja.
+
+        Se usa para mostrar quién hizo cada operación del historial: un
+        empleado desactivado tiene que seguir apareciendo con su nombre.
+
+        Args:
+            user_ids: IDs a resolver; se ignoran los ``None`` y los repetidos.
 
         Returns:
-            Lista de usuarios administradores activos.
+            ``{user_id: name}`` solo para los IDs existentes.
         """
         ...
 

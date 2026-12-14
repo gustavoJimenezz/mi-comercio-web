@@ -68,12 +68,15 @@ class ProcessSale:
         self._payment_method_repo = payment_method_repo
         self._cash_repo = cash_repo
 
-    def execute(self, lines: list[SaleLine], payments: list[PaymentLine]) -> Sale:
+    def execute(
+        self, lines: list[SaleLine], payments: list[PaymentLine], *, user_id: int
+    ) -> Sale:
         """Valida y persiste la venta.
 
         Args:
             lines: Ítems solicitados (las líneas repetidas de una variante se suman).
             payments: Pagos; su suma debe igualar el total.
+            user_id: Usuario que registra la venta.
 
         Returns:
             Venta persistida.
@@ -135,5 +138,10 @@ class ProcessSale:
                 SalePayment(payment_method_id=method.id, amount=payment.amount)
             )
 
-        sale = Sale(cash_close_id=cash_close.id, items=items, payments=sale_payments)
+        sale = Sale(
+            cash_close_id=cash_close.id,
+            items=items,
+            payments=sale_payments,
+            user_id=user_id,
+        )
         return self._sale_repo.save(sale)

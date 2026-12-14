@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Iterable, Optional
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -40,22 +40,20 @@ class MariadbUserRepository:
         stmt = select(User).where(User.is_active.is_(True)).order_by(User.name)
         return list(self._session.scalars(stmt).all())
 
-    def get_all_admins(self) -> list[User]:
-        """Retorna todos los usuarios ADMIN activos.
+    def get_names(self, user_ids: Iterable[Optional[int]]) -> dict[int, str]:
+        """Resuelve nombres de usuarios (activos o no) en una sola query.
+
+        Args:
+            user_ids: IDs a resolver; se ignoran los ``None`` y los repetidos.
 
         Returns:
-            Lista de administradores con is_active=True.
+            ``{user_id: name}`` solo para los IDs existentes.
         """
-        from backend_trade_manager.infrastructure.persistence.tables import users_table
-        from sqlalchemy import text as sa_text
-
-        rows = self._session.execute(
-            sa_text(
-                "SELECT id FROM users WHERE role = 'admin' AND is_active = 1"
-            )
-        ).fetchall()
-        admin_ids = [row[0] for row in rows]
-        return [u for u in (self._session.get(User, uid) for uid in admin_ids) if u]
+        ids = {uid for uid in user_ids if uid is not None}
+        if not ids:
+            return {}
+        rows = self._session.execute(select(User.id, User.name).where(User.id.in_(ids)))
+        return {row.id: row.name for row in rows}
 
     def save(self, user: User) -> User:
         """Persiste un usuario nuevo o actualiza uno existente.

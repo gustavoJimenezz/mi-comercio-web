@@ -19,7 +19,7 @@ Sistema POS (Point-of-Sale) genérico para comercios minoristas en Argentina (ki
 | Capa | Herramienta | Notas |
 |------|-------------|-------|
 | Lenguaje backend | Python 3.12+ | Tipado estático con `typing`; dependencias con Poetry |
-| API | FastAPI + uvicorn | Routers en `backend_trade_manager/infrastructure/web/routers/`; sesión por cookie firmada |
+| API | FastAPI + uvicorn | Routers en `backend_trade_manager/infrastructure/web/routers/`; auth en dos capas: equipo autorizado con Google (Authlib/OIDC) + sesión de usuario con PIN guardada en la base |
 | Validación | Pydantic v2 | En la capa web/aplicación (no en dominio) |
 | ORM | SQLAlchemy 2.0 | Mapeo imperativo (no declarativo) |
 | Base de datos | MariaDB | InnoDB; única base, servidor central multi-terminal |

@@ -67,7 +67,7 @@ Tomada de `frontend-backup/src/index.css`. Se define con variables CSS en `:root
 
 | # | Sección | Atajo | Archivo en el backup | Cambios en el frontend nuevo |
 |---|---|---|---|---|
-| 1 | Login (usuario + PIN) | — | `pages/Login.tsx` | Igual |
+| 1 | Login (usuario + PIN) ✅ | — | `pages/Login.tsx` | Dos capas (`features/auth/`): si el navegador no es un equipo autorizado, `DeviceLoginView` con «Ingresar con Google» (`/api/auth/google/login`); en un equipo autorizado, usuario + PIN. `LockScreen` bloquea la pantalla tras `idle_timeout_minutes` sin actividad (`shared/hooks/useIdleTimer.ts`) o desde «Bloquear pantalla» del menú; la app queda montada debajo y se desbloquea con el PIN del mismo usuario. `httpClient.onAuthError` avisa los 401/423 al store de sesión |
 | 2 | Apertura de caja (modal) ✅ | — | `App.tsx` | Modal obligatorio (`features/cash/`) |
 | 3 | Venta / POS: búsqueda, carrito, ventas del día, consultar precio (F10) | F1 | `pages/POS.tsx` | Variantes, cantidad decimal para venta por peso y vista según `business_mode` |
 | 4 | Cobro y vuelto (modal) ✅ | F4 / F12 | `components/ChangeDialog.tsx` | Medios de pago desde la API (un medio por venta; pagos mixtos pendientes) |
@@ -87,10 +87,12 @@ Tomada de `frontend-backup/src/index.css`. Se define con variables CSS en `:root
 | Sección | Endpoint principal |
 |---|---|
 | Admin › Medios de pago | `/api/payment-methods` |
-| Admin › Configuración del negocio (`business_mode`) | `/api/settings` |
+| Admin › Configuración del negocio (`business_mode`, `device_auth_days`: cada cuántos días los equipos vuelven a ingresar con Google) | `/api/settings` |
 | Admin › Stock bajo | `/api/products/low-stock` |
 | Admin › Movimientos de stock por variante | `/api/variants/{id}/stock-movements` |
 | Admin › Ganancia por día (rango de fechas, total del período) | `/api/reports/profit` |
+| Admin › Equipos autorizados ✅ (`features/auth/components/DevicesView.tsx`, con vencimiento) | `/api/devices` |
+| Autorización de supervisor ✅ (`SupervisorFields` + `useSupervisorForm`, en anular venta; pendiente en egresos de caja cuando exista su formulario) | campo `supervisor` del body |
 
 ## 5. Próximos pasos
 

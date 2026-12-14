@@ -32,6 +32,8 @@ export interface OpenCashRequest {
 export interface CashHistoryItem {
   id: number
   user_id: number
+  /** Usuario que abrió la caja. */
+  user_name: string | null
   opened_at: string
   closed_at: string | null
   is_open: boolean
@@ -60,6 +62,10 @@ export interface CashMovement {
   amount: string
   description: string
   created_at: string
+  /** Usuario que registró el movimiento. */
+  user_name: string | null
+  /** Administrador que autorizó el egreso de un operador (`null` si no hizo falta). */
+  authorized_by_name: string | null
 }
 
 /** Body de `POST /api/cash/close`. */

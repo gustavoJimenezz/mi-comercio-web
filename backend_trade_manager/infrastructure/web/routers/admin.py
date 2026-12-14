@@ -15,8 +15,9 @@ Endpoints:
     GET    /api/categories                            — categorías activas
     POST   /api/categories | PUT/DELETE /{id}         — ABM de categorías (baja lógica)
     POST   /api/payment-methods | PUT /{id}           — ABM de medios de pago
-    DELETE /api/sales/{id}                            — anular venta
+    POST   /api/sales/{id}/cancel                     — anular venta (operador: con supervisor)
     GET    /api/users                                 — usuarios activos
+    GET    /api/devices | DELETE /{id}                — equipos autorizados y revocación
 """
 
 from __future__ import annotations
@@ -24,11 +25,16 @@ from __future__ import annotations
 from typing import Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from backend_trade_manager.application.use_cases.adjust_stock import AdjustStock
+from backend_trade_manager.application.use_cases.authorize_device import (
+    ListAuthorizedDevices,
+    RevokeDevice,
+    hash_token,
+)
 from backend_trade_manager.application.use_cases.cancel_sale import CancelSale
 from backend_trade_manager.application.use_cases.errors import ConflictError, NotFoundError
 from backend_trade_manager.application.use_cases.manage_catalog import (
@@ -44,24 +50,38 @@ from backend_trade_manager.domain.models.unit import DEFAULT_UNIT, allows_fracti
 from backend_trade_manager.domain.ports.category_repository import CategoryRepository
 from backend_trade_manager.domain.ports.payment_method_repository import PaymentMethodRepository
 from backend_trade_manager.domain.ports.product_repository import ProductRepository, VariantRepository
+from backend_trade_manager.domain.models.stock_movement import StockMovement
 from backend_trade_manager.domain.ports.stock_movement_repository import StockMovementRepository
+from backend_trade_manager.infrastructure.persistence.mariadb_auth_repository import (
+    MariadbDeviceRepository,
+    MariadbUserSessionRepository,
+)
 from backend_trade_manager.infrastructure.persistence.mariadb_cash_repository import MariadbCashRepository
 from backend_trade_manager.infrastructure.persistence.mariadb_sale_repository import MariadbSaleRepository
+from backend_trade_manager.infrastructure.persistence.mariadb_store_settings_repository import (
+    MariadbStoreSettingsRepository,
+)
 from backend_trade_manager.infrastructure.persistence.mariadb_user_repository import MariadbUserRepository
 from backend_trade_manager.infrastructure.web.dependencies import (
     get_cash_repo,
     get_category_repo,
+    get_device_repo,
     get_payment_method_repo,
     get_product_repo,
     get_sale_repo,
     get_session,
     get_stock_movement_repo,
+    get_store_settings_repo,
     get_user_repo,
+    get_user_session_repo,
     get_variant_repo,
     require_admin,
     require_auth,
+    resolve_supervisor,
 )
+from backend_trade_manager.infrastructure.web.security import DEVICE_COOKIE
 from backend_trade_manager.infrastructure.web.schemas import (
+    SupervisorCredentials,
     VariantAdminResponse,
     VariantResponse,
     parse_decimal,
@@ -133,6 +153,7 @@ class StockMovementResponse(BaseModel):
     quantity_delta: str
     note: Optional[str]
     created_at: str
+    user_name: Optional[str]
 
 
 class CategoryResponse(BaseModel):
@@ -168,6 +189,21 @@ class UserResponse(BaseModel):
     name: str
     role: str
     is_active: bool
+
+
+class CancelSaleRequest(BaseModel):
+    # Obligatorio si quien anula no es admin.
+    supervisor: Optional[SupervisorCredentials] = None
+
+
+class DeviceResponse(BaseModel):
+    id: int
+    google_email: str
+    label: str
+    created_at: str
+    last_seen_at: str
+    expires_at: str
+    is_current: bool
 
 
 # ---------------------------------------------------------------------------
@@ -262,13 +298,16 @@ def create_product(
     session: Session = Depends(get_session),
     product_repo: ProductRepository = Depends(get_product_repo),
     movement_repo: StockMovementRepository = Depends(get_stock_movement_repo),
-    _auth: dict = Depends(require_admin),
+    auth: dict = Depends(require_admin),
 ):
     """Crea un producto con sus variantes; el stock inicial se registra como RESTOCK."""
     specs = [_variant_input(v) for v in body.variants]
     try:
         product = CreateProduct(product_repo, movement_repo).execute(
-            name=body.name, variants=specs, category_id=body.category_id
+            name=body.name,
+            variants=specs,
+            category_id=body.category_id,
+            user_id=auth["user_id"],
         )
         session.commit()
     except (ValueError, NotFoundError) as exc:
@@ -335,12 +374,14 @@ def add_variant(
     session: Session = Depends(get_session),
     product_repo: ProductRepository = Depends(get_product_repo),
     movement_repo: StockMovementRepository = Depends(get_stock_movement_repo),
-    _auth: dict = Depends(require_admin),
+    auth: dict = Depends(require_admin),
 ):
     """Agrega una variante a un producto existente."""
     spec = _variant_input(body)
     try:
-        variant = AddVariant(product_repo, movement_repo).execute(product_id, spec)
+        variant = AddVariant(product_repo, movement_repo).execute(
+            product_id, spec, user_id=auth["user_id"]
+        )
         session.commit()
     except (ValueError, NotFoundError) as exc:
         raise _bad_request(session, exc) from exc
@@ -354,7 +395,7 @@ def update_variant(
     session: Session = Depends(get_session),
     product_repo: ProductRepository = Depends(get_product_repo),
     variant_repo: VariantRepository = Depends(get_variant_repo),
-    _auth: dict = Depends(require_admin),
+    auth: dict = Depends(require_admin),
 ):
     """Edita una variante. El stock no se edita aquí: usar stock-movements."""
     view = variant_repo.get_by_id(variant_id)
@@ -400,7 +441,7 @@ def update_variant(
             variant.min_stock = min_stock
         if body.is_active is not None:
             variant.is_active = body.is_active
-        product_repo.save_variant(variant)
+        product_repo.save_variant(variant, auth["user_id"])
         session.commit()
     except ValueError as exc:
         raise _bad_request(session, exc) from exc
@@ -437,20 +478,13 @@ def list_stock_movements(
     variant_id: int,
     limit: int = Query(200, ge=1, le=1000),
     movement_repo: StockMovementRepository = Depends(get_stock_movement_repo),
+    user_repo: MariadbUserRepository = Depends(get_user_repo),
     _auth: dict = Depends(require_auth),
 ):
     """Historial de movimientos de stock de una variante (más recientes primero)."""
-    return [
-        StockMovementResponse(
-            id=m.id,
-            variant_id=m.variant_id,
-            movement_type=m.movement_type.value,
-            quantity_delta=str(m.quantity_delta),
-            note=m.note,
-            created_at=m.created_at.isoformat(),
-        )
-        for m in movement_repo.list_by_variant(variant_id, limit=limit)
-    ]
+    movements = movement_repo.list_by_variant(variant_id, limit=limit)
+    users = user_repo.get_names(m.user_id for m in movements)
+    return [_stock_movement_response(m, users) for m in movements]
 
 
 @router.post(
@@ -464,7 +498,7 @@ def create_stock_movement(
     session: Session = Depends(get_session),
     variant_repo: VariantRepository = Depends(get_variant_repo),
     movement_repo: StockMovementRepository = Depends(get_stock_movement_repo),
-    _auth: dict = Depends(require_admin),
+    auth: dict = Depends(require_admin),
 ):
     """Registra una reposición (RESTOCK) o un ajuste (ADJUSTMENT) de stock."""
     try:
@@ -474,17 +508,33 @@ def create_stock_movement(
             quantity_delta=parse_decimal(body.quantity_delta, "quantity_delta"),
             target_stock=parse_decimal(body.target_stock, "target_stock"),
             note=body.note,
+            user_id=auth["user_id"],
         )
         session.commit()
     except (ValueError, NotFoundError) as exc:
         raise _bad_request(session, exc) from exc
+    return _stock_movement_response(movement, {auth["user_id"]: auth["user_name"]})
+
+
+def _stock_movement_response(m: StockMovement, users: dict[int, str]) -> StockMovementResponse:
+    """Serializa un movimiento de stock con el nombre de quien lo registró.
+
+    Args:
+        m: Movimiento persistido.
+        users: Nombres de usuario por id.
+
+    Returns:
+        StockMovementResponse (``user_name`` es None en movimientos previos a
+        la auditoría por usuario).
+    """
     return StockMovementResponse(
-        id=movement.id,
-        variant_id=movement.variant_id,
-        movement_type=movement.movement_type.value,
-        quantity_delta=str(movement.quantity_delta),
-        note=movement.note,
-        created_at=movement.created_at.isoformat(),
+        id=m.id,
+        variant_id=m.variant_id,
+        movement_type=m.movement_type.value,
+        quantity_delta=str(m.quantity_delta),
+        note=m.note,
+        created_at=m.created_at.isoformat(),
+        user_name=users.get(m.user_id) if m.user_id is not None else None,
     )
 
 
@@ -625,17 +675,24 @@ def update_payment_method(
 # Ventas — anulación
 # ---------------------------------------------------------------------------
 
-@router.delete("/sales/{sale_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/sales/{sale_id}/cancel", status_code=status.HTTP_204_NO_CONTENT)
 def cancel_sale(
     sale_id: str,
+    body: CancelSaleRequest,
     sale_repo: MariadbSaleRepository = Depends(get_sale_repo),
     cash_repo: MariadbCashRepository = Depends(get_cash_repo),
-    _auth: dict = Depends(require_admin),
+    user_repo: MariadbUserRepository = Depends(get_user_repo),
+    auth: dict = Depends(require_auth),
 ):
     """Anula una venta de la caja abierta y repone el stock (movimientos SALE_CANCEL).
 
+    Un admin anula directamente; un operador necesita la autorización de un
+    admin (``supervisor``), que queda registrada en la venta.
+
     Raises:
         HTTPException 400: UUID inválido.
+        HTTPException 401/403/429: Falta la autorización, el PIN del supervisor
+            es incorrecto, no es admin o está bloqueado por intentos.
         HTTPException 404: La venta no existe.
         HTTPException 409: La venta ya estaba anulada o pertenece a una caja cerrada.
     """
@@ -644,7 +701,10 @@ def cancel_sale(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="Identificador de venta inválido.") from exc
     try:
-        CancelSale(sale_repo, cash_repo).execute(uuid)
+        authorized_by = resolve_supervisor(auth, body.supervisor, user_repo)
+        CancelSale(sale_repo, cash_repo).execute(
+            uuid, user_id=auth["user_id"], authorized_by_user_id=authorized_by
+        )
     except NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ConflictError as exc:
@@ -665,3 +725,48 @@ def list_users(
         UserResponse(id=u.id, name=u.name, role=u.role.value, is_active=u.is_active)
         for u in user_repo.get_all_active()
     ]
+
+
+# ---------------------------------------------------------------------------
+# Equipos autorizados
+# ---------------------------------------------------------------------------
+
+@router.get("/devices", response_model=list[DeviceResponse])
+def list_devices(
+    request: Request,
+    device_repo: MariadbDeviceRepository = Depends(get_device_repo),
+    settings_repo: MariadbStoreSettingsRepository = Depends(get_store_settings_repo),
+    _auth: dict = Depends(require_admin),
+):
+    """Lista los equipos autorizados vigentes (sin revocar ni vencer), solo ADMIN."""
+    current_token_hash = hash_token(request.cookies.get(DEVICE_COOKIE, ""))
+    return [
+        DeviceResponse(
+            id=d.id,
+            google_email=d.google_email,
+            label=d.label,
+            created_at=d.created_at.isoformat(),
+            last_seen_at=d.last_seen_at.isoformat(),
+            expires_at=expires_at.isoformat(),
+            is_current=d.token_hash == current_token_hash,
+        )
+        for d, expires_at in ListAuthorizedDevices(device_repo, settings_repo).execute()
+    ]
+
+
+@router.delete("/devices/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_device(
+    device_id: int,
+    device_repo: MariadbDeviceRepository = Depends(get_device_repo),
+    session_repo: MariadbUserSessionRepository = Depends(get_user_session_repo),
+    _auth: dict = Depends(require_admin),
+):
+    """Revoca un equipo y cierra sus sesiones (solo ADMIN).
+
+    Raises:
+        HTTPException 404: El equipo no existe.
+    """
+    try:
+        RevokeDevice(device_repo, session_repo).execute(device_id)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc

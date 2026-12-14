@@ -175,7 +175,7 @@ async def start_import(
     file: UploadFile = File(...),
     column_mapping: str = Form("{}"),
     global_margin: Optional[str] = Form(None),
-    _auth: dict = Depends(require_admin),
+    auth: dict = Depends(require_admin),
 ):
     """Inicia la importación masiva de precios desde un CSV o Excel.
 
@@ -238,6 +238,7 @@ async def start_import(
     content = await file.read()
     # El thread usa su propia sesión: la del request se cierra al responder.
     session_factory = request.app.state.session_factory
+    user_id: int = auth["user_id"]
 
     def _run_import() -> None:
         global _current_import
@@ -270,7 +271,9 @@ async def start_import(
                         MariadbStockMovementRepository(session),
                         MariaDbCategoryRepository(session),
                     )
-                    result: ImportResult = use_case.execute(parse_result.valid_rows)
+                    result: ImportResult = use_case.execute(
+                        parse_result.valid_rows, user_id=user_id
+                    )
                     session.commit()
                 except Exception:
                     session.rollback()

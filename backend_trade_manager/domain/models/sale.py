@@ -121,6 +121,10 @@ class Sale:
             se usa en lugar de recalcular desde ``items``.
         is_cancelled: True si la venta fue anulada.
         cancelled_at: Momento de la anulación.
+        user_id: Usuario que registró la venta.
+        cancelled_by_user_id: Usuario que la anuló (None si no fue anulada).
+        cancel_authorized_by_user_id: Administrador que autorizó la anulación
+            (None si la anuló un admin o no fue anulada).
     """
 
     cash_close_id: int
@@ -131,6 +135,9 @@ class Sale:
     total_snapshot: Optional[Decimal] = field(default=None, compare=False)
     is_cancelled: bool = field(default=False, compare=False)
     cancelled_at: Optional[datetime] = field(default=None, compare=False)
+    user_id: Optional[int] = field(default=None, compare=False)
+    cancelled_by_user_id: Optional[int] = field(default=None, compare=False)
+    cancel_authorized_by_user_id: Optional[int] = field(default=None, compare=False)
 
     def __post_init__(self) -> None:
         """Valida una venta nueva (sin snapshot): ítems y pagos consistentes.

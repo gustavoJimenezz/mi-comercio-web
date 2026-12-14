@@ -122,11 +122,12 @@ class UpdateBulkPrices:
         self._category_repo = category_repo
         self._create_product = CreateProduct(product_repo, movement_repo)
 
-    def execute(self, rows: list[ProductImportRow]) -> ImportResult:
+    def execute(self, rows: list[ProductImportRow], *, user_id: int) -> ImportResult:
         """Ejecuta el upsert.
 
         Args:
             rows: Filas validadas (ante códigos duplicados gana la última).
+            user_id: Usuario que inició la importación.
 
         Returns:
             ImportResult con insertados, actualizados y omitidos.
@@ -144,9 +145,9 @@ class UpdateBulkPrices:
             category_id = category_map.get(cat_key) if cat_key else None
             variant = existing.get(barcode)
             if variant is None:
-                self._insert(row, category_id)
+                self._insert(row, category_id, user_id)
                 result.inserted += 1
-            elif self._update(variant, row, category_id):
+            elif self._update(variant, row, category_id, user_id):
                 result.updated += 1
             else:
                 result.skipped += 1
@@ -166,12 +167,13 @@ class UpdateBulkPrices:
             if c.id is not None
         }
 
-    def _insert(self, row: ProductImportRow, category_id: Optional[int]) -> None:
+    def _insert(self, row: ProductImportRow, category_id: Optional[int], user_id: int) -> None:
         """Crea producto + variante para un código nuevo.
 
         Args:
             row: Fila importada.
             category_id: Categoría resuelta.
+            user_id: Usuario que inició la importación.
         """
         self._create_product.execute(
             name=row.name,
@@ -187,15 +189,19 @@ class UpdateBulkPrices:
                     initial_stock=row.stock or Decimal("0"),
                 )
             ],
+            user_id=user_id,
         )
 
-    def _update(self, variant, row: ProductImportRow, category_id: Optional[int]) -> bool:
+    def _update(
+        self, variant, row: ProductImportRow, category_id: Optional[int], user_id: int
+    ) -> bool:
         """Actualiza una variante existente si algo cambió.
 
         Args:
             variant: Variante persistida.
             row: Fila importada.
             category_id: Categoría resuelta (None: sin cambios).
+            user_id: Usuario que inició la importación.
 
         Returns:
             True si hubo cambios.
@@ -216,7 +222,7 @@ class UpdateBulkPrices:
                 product.category_id = category_id
                 changed = True
         if changed:
-            self._product_repo.save_variant(variant)
+            self._product_repo.save_variant(variant, user_id)
 
         if row.stock is not None:
             delta = to_quantity(row.stock) - variant.stock
@@ -227,6 +233,7 @@ class UpdateBulkPrices:
                         movement_type=MovementType.ADJUSTMENT,
                         quantity_delta=delta,
                         note="Importación de lista de precios",
+                        user_id=user_id,
                     )
                 )
                 changed = True

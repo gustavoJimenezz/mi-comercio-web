@@ -41,6 +41,8 @@ class AdjustStock:
         quantity_delta: Optional[Decimal] = None,
         target_stock: Optional[Decimal] = None,
         note: Optional[str] = None,
+        *,
+        user_id: int,
     ) -> StockMovement:
         """Aplica el movimiento.
 
@@ -53,6 +55,7 @@ class AdjustStock:
             quantity_delta: Variación (+/−).
             target_stock: Stock final deseado.
             note: Observación.
+            user_id: Usuario que registra el movimiento.
 
         Returns:
             Movimiento registrado.
@@ -97,5 +100,6 @@ class AdjustStock:
             movement_type=movement_type,
             quantity_delta=delta,
             note=note,
+            user_id=user_id,
         )
         return self._movement_repo.record(movement)

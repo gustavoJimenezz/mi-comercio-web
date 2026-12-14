@@ -23,6 +23,8 @@ class PriceHistory:
         old_cost: Costo anterior al cambio.
         new_cost: Costo nuevo tras el aumento/reducción.
         updated_at: Momento exacto del cambio de precio.
+        user_id: Usuario que cambió el costo (None en registros previos a la
+            auditoría por usuario).
         id: PK asignada por la DB (None antes de persistir).
 
     Examples:
@@ -37,6 +39,7 @@ class PriceHistory:
     old_cost: Decimal
     new_cost: Decimal
     updated_at: datetime
+    user_id: Optional[int] = None
     id: Optional[int] = field(default=None, compare=False)
 
     def __post_init__(self) -> None:
