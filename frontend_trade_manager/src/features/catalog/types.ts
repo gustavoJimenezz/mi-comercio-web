@@ -1,5 +1,5 @@
 /**
- * Tipos del catálogo de administración, derivados de `doc/architecture/API-CONTRACT.md` §6 y §8.
+ * Tipos del catálogo de administración, derivados de `doc/architecture/API-CONTRACT.md` §6, §8 y §11 (categorías).
  * Montos y cantidades viajan como `string` (nunca `number`).
  */
 
@@ -8,6 +8,23 @@ export interface Category {
   id: number
   name: string
   is_active: boolean
+}
+
+/** Fila omitida en la importación de categorías. */
+export interface CategoryImportSkipped {
+  row_number: number
+  name: string
+  reason: string
+}
+
+/** Respuesta de `POST /api/import/categories`. */
+export interface CategoryImportResult {
+  /** Columna del archivo de la que se leyeron los nombres. */
+  column: string
+  created: number
+  reactivated: number
+  unchanged: number
+  skipped: CategoryImportSkipped[]
 }
 
 /** Variante con datos de administración (`VariantAdminResponse`). */

@@ -1,8 +1,9 @@
-/** Llamadas HTTP de administración del catálogo: `/api/products`, `/api/variants` y `/api/categories`. */
+/** Llamadas HTTP de administración del catálogo: `/api/products`, `/api/variants`, `/api/categories` y `/api/import/categories`. */
 
 import { httpClient } from '../../../shared/lib/httpClient'
 import type {
   Category,
+  CategoryImportResult,
   Product,
   ProductCreateRequest,
   ProductUpdateRequest,
@@ -17,6 +18,23 @@ export const catalogAdminService = {
 
   /** Categorías activas, ordenadas por nombre. */
   listCategories: () => httpClient.get<Category[]>('/categories'),
+
+  /** Crea una categoría; si hay una dada de baja con ese nombre, la reactiva (admin). */
+  createCategory: (name: string) => httpClient.post<Category>('/categories', { name }),
+
+  /** Renombra una categoría (admin). */
+  updateCategory: (categoryId: number, name: string) =>
+    httpClient.put<Category>(`/categories/${categoryId}`, { name }),
+
+  /** Baja lógica de una categoría; los productos conservan su `category_id` (admin). */
+  deleteCategory: (categoryId: number) => httpClient.delete<void>(`/categories/${categoryId}`),
+
+  /** Crea o reactiva categorías desde un CSV/XLSX/XLS, en una sola transacción (admin). */
+  importCategories: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return httpClient.postForm<CategoryImportResult>('/import/categories', form)
+  },
 
   /** Alta de un producto con sus variantes (admin). */
   createProduct: (body: ProductCreateRequest) => httpClient.post<Product>('/products', body),

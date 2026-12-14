@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Optional
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend_trade_manager.domain.models.category import Category
@@ -60,20 +61,29 @@ class MariaDbCategoryRepository:
 
         Returns:
             La misma entidad con el ``id`` asignado o actualizado.
+
+        Raises:
+            ValueError: Si ya existe otra categoría con el mismo nombre.
         """
-        if category.id is None:
-            result = self._session.execute(
-                categories_table.insert().values(
-                    name=category.name, is_active=category.is_active
+        try:
+            if category.id is None:
+                result = self._session.execute(
+                    categories_table.insert().values(
+                        name=category.name, is_active=category.is_active
+                    )
                 )
-            )
-            category.id = result.inserted_primary_key[0]
-        else:
-            self._session.execute(
-                categories_table.update()
-                .where(categories_table.c.id == category.id)
-                .values(name=category.name, is_active=category.is_active)
-            )
+                category.id = result.inserted_primary_key[0]
+            else:
+                self._session.execute(
+                    categories_table.update()
+                    .where(categories_table.c.id == category.id)
+                    .values(name=category.name, is_active=category.is_active)
+                )
+            self._session.flush()
+        except IntegrityError as exc:
+            raise ValueError(
+                f"Ya existe una categoría con el nombre '{category.name}'."
+            ) from exc
         return category
 
     def list_all(self, include_inactive: bool = False) -> list[Category]:

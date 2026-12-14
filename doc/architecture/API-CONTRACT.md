@@ -647,8 +647,8 @@ Hay que enviar **exactamente uno** de estos dos campos: `quantity_delta` o `targ
 ```json
 { "id": 2, "name": "Bebidas", "is_active": true }
 ```
-- **400**: nombre vacío o de más de 100 caracteres.
-- **Nombre duplicado:** la base tiene `UNIQUE`, pero hoy el error no se traduce a 400 y se ve como un error de servidor.
+- **400**: nombre vacío, de más de 100 caracteres o que ya usa otra categoría (sin distinguir mayúsculas).
+- **POST reactiva:** si el nombre coincide con una categoría dada de baja, la reactiva (mismo `id`) y responde **201**.
 - **PUT reactiva:** también deja la categoría en `is_active = true`.
 - **DELETE:** responde **204**. Los productos conservan su `category_id`.
 
@@ -722,6 +722,7 @@ Un medio deshabilitado no se puede usar en ventas nuevas (422), pero sigue apare
 | POST | `/api/import/preview` | admin | Vista previa del archivo (columnas y primeras 100 filas) |
 | POST | `/api/import` | admin | Inicia la importación en segundo plano |
 | GET | `/api/import/status` | admin | Estado de la importación en curso o de la última |
+| POST | `/api/import/categories` | admin | Crea o reactiva categorías desde un archivo (sincrónico) |
 
 Formatos aceptados: `.csv` (UTF-8), `.xlsx` y `.xls`.
 
@@ -799,6 +800,30 @@ Comportamiento por fila:
 - `state` puede ser `idle`, `running`, `done` o `error`.
 - `errors` (filas no importadas) y `warnings` (filas importadas con aviso) traen como máximo 500 elementos cada una; `error_count` es el total real de errores.
 - El estado se guarda en la memoria del proceso: con varios workers (`POS_WORKERS > 1`), cada uno ve el suyo.
+
+### POST `/api/import/categories` (multipart)
+| Campo | Tipo |
+|-------|------|
+| `file` | archivo `.csv`, `.xlsx` o `.xls` |
+
+La fila 1 es el encabezado y cada fila siguiente es una categoría. Se lee la columna «Categoría» (también «Categorías», «Departamento», «Rubro» o «Nombre», sin distinguir mayúsculas ni acentos); si no hay ninguna, la primera columna. Las demás columnas y las celdas vacías se ignoran.
+
+Por cada nombre (comparado sin mayúsculas, acentos ni espacios de los extremos):
+- no existe → se crea;
+- existe dada de baja → se reactiva con su nombre guardado;
+- existe activa → sin cambios;
+- repetido en el archivo o de más de 100 caracteres → se omite y se informa en `skipped`.
+
+Todo se aplica en una sola transacción.
+
+**200**
+```json
+{
+  "column": "Categoría", "created": 5, "reactivated": 1, "unchanged": 3,
+  "skipped": [ { "row_number": 9, "name": "bebidas", "reason": "Repetida en el archivo (fila 2)." } ]
+}
+```
+**400**: formato no soportado, archivo ilegible o sin categorías (no se importa nada).
 
 ---
 

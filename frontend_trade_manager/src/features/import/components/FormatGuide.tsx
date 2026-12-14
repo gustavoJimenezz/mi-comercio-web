@@ -4,13 +4,14 @@
  * (`public/plantilla-importacion.xlsx`, mismos datos que el ejemplo).
  */
 
+import { SpreadsheetSample, type SpreadsheetColumn } from '../../../shared/components/SpreadsheetSample'
 import './FormatGuide.css'
 
 const TEMPLATE_URL = '/plantilla-importacion.xlsx'
 
 /** Columnas de la planilla modelo, con su alineación en la hoja de ejemplo. */
-const SHEET_COLUMNS: { header: string; numeric?: boolean }[] = [
-  { header: 'Código de Barras' },
+const SHEET_COLUMNS: SpreadsheetColumn[] = [
+  { header: 'Código de Barras', code: true },
   { header: 'Descripción' },
   { header: 'Precio Costo', numeric: true },
   { header: 'Precio Venta', numeric: true },
@@ -86,9 +87,6 @@ const COLUMN_HELP: ColumnHelp[] = [
   },
 ]
 
-/** Letra de columna de Excel (0 → A). */
-const columnLetter = (index: number) => String.fromCharCode(65 + index)
-
 export function FormatGuide() {
   return (
     <div className="format-guide">
@@ -104,46 +102,12 @@ export function FormatGuide() {
         </a>
       </div>
 
-      <div className="xls" role="img" aria-label="Ejemplo de planilla de Excel con el formato esperado">
-        <table className="xls-grid">
-          <thead>
-            <tr>
-              <th className="xls-corner" />
-              {SHEET_COLUMNS.map((_, i) => (
-                <th key={i} className="xls-col">
-                  {columnLetter(i)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th className="xls-row">1</th>
-              {SHEET_COLUMNS.map((col, i) => (
-                <td key={col.header} className={`xls-header${i === 0 ? ' xls-active' : ''}`}>
-                  {col.header}
-                </td>
-              ))}
-            </tr>
-            {SHEET_ROWS.map((row, r) => (
-              <tr key={row[0]}>
-                <th className="xls-row">{r + 2}</th>
-                {row.map((value, c) => (
-                  <td
-                    key={c}
-                    className={`xls-cell${SHEET_COLUMNS[c].numeric ? ' xls-num' : ''}${c === 0 ? ' xls-code' : ''}`}
-                  >
-                    {value}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div className="xls-tabs">
-          <span className="xls-tab">Productos</span>
-        </div>
-      </div>
+      <SpreadsheetSample
+        columns={SHEET_COLUMNS}
+        rows={SHEET_ROWS}
+        sheetName="Productos"
+        label="Ejemplo de planilla de Excel con el formato esperado"
+      />
 
       <table className="table format-guide-columns">
         <thead>

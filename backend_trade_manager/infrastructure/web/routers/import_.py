@@ -4,6 +4,7 @@ Endpoints:
     POST /api/import/preview   — sube archivo, devuelve columnas + preview de filas
     POST /api/import           — ejecuta la importación con mapeo y margen opcionales
     GET  /api/import/status    — estado de la importación en curso
+    POST /api/import/categories — alta masiva de categorías (sincrónica)
 """
 
 from __future__ import annotations
@@ -12,13 +13,19 @@ import json
 import logging
 import tempfile
 import threading
+import unicodedata
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
+from sqlalchemy.orm import Session
 
+from backend_trade_manager.application.use_cases.import_categories import (
+    CategoryImportRow,
+    ImportCategories,
+)
 from backend_trade_manager.application.use_cases.update_bulk_prices import (
     ImportResult,
     ImportRowError,
@@ -34,7 +41,7 @@ from backend_trade_manager.infrastructure.persistence.mariadb_product_repository
 from backend_trade_manager.infrastructure.persistence.mariadb_stock_movement_repository import (
     MariadbStockMovementRepository,
 )
-from backend_trade_manager.infrastructure.web.dependencies import require_admin
+from backend_trade_manager.infrastructure.web.dependencies import get_session, require_admin
 
 router = APIRouter(prefix="/api/import", tags=["import"])
 logger = logging.getLogger(__name__)
@@ -312,3 +319,91 @@ def get_import_status(_auth: dict = Depends(require_admin)):
             "errors": list(_current_import.errors),
             "warnings": list(_current_import.warnings),
         }
+
+
+# ---------------------------------------------------------------------------
+# Categorías
+# ---------------------------------------------------------------------------
+
+# Encabezados que identifican la columna de categorías (sin acentos ni mayúsculas).
+_CATEGORY_HEADERS = ("categoria", "categorias", "departamento", "rubro", "nombre")
+
+
+def _normalize_header(header: str) -> str:
+    """Encabezado sin acentos, sin mayúsculas y sin espacios de los extremos."""
+    decomposed = unicodedata.normalize("NFKD", header.strip())
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch)).casefold()
+
+
+def _category_column(sheet: ImportSheet) -> str:
+    """Elige la columna con los nombres de categoría.
+
+    Busca un encabezado conocido (en el orden de ``_CATEGORY_HEADERS``); si no
+    hay ninguno, usa la primera columna.
+
+    Args:
+        sheet: Hoja cargada.
+
+    Returns:
+        Nombre de la columna elegida.
+
+    Raises:
+        ValueError: Si la hoja no tiene columnas.
+    """
+    if not sheet.columns:
+        raise ValueError("El archivo está vacío.")
+    by_header = {_normalize_header(c): c for c in sheet.columns}
+    for candidate in _CATEGORY_HEADERS:
+        if candidate in by_header:
+            return by_header[candidate]
+    return sheet.columns[0]
+
+
+@router.post("/categories")
+def import_categories(
+    file: UploadFile = File(...),
+    session: Session = Depends(get_session),
+    _auth: dict = Depends(require_admin),
+):
+    """Crea o reactiva categorías desde un CSV o Excel, en una sola transacción.
+
+    La fila 1 es el encabezado. Se lee la columna «Categoría» (también
+    «Departamento», «Rubro» o «Nombre»); si no hay ninguna, la primera.
+
+    Returns:
+        ``{column, created, reactivated, unchanged, skipped}``; ``skipped`` es
+        una lista de ``{row_number, name, reason}``.
+
+    Raises:
+        HTTPException 400: Extensión no soportada, archivo ilegible o vacío,
+            o un nombre rechazado por la base (no se importa nada).
+    """
+    suffix = _validate_extension(file.filename or "archivo")
+    tmp_path = _save_temp(file.file.read(), suffix)
+    try:
+        sheet = BulkPriceImporter().load(tmp_path)
+        column = _category_column(sheet)
+        rows = [
+            CategoryImportRow(row_number=index + 2, name=row.get(column) or "")
+            for index, row in enumerate(sheet.iter_rows())
+        ]
+        if not any(r.name.strip() for r in rows):
+            raise ValueError(f"La columna «{column}» no tiene categorías.")
+        result = ImportCategories(MariaDbCategoryRepository(session)).execute(rows)
+        session.commit()
+    except (ValueError, FileNotFoundError, ImportError) as exc:
+        session.rollback()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+    return {
+        "column": column,
+        "created": result.created,
+        "reactivated": result.reactivated,
+        "unchanged": result.unchanged,
+        "skipped": [
+            {"row_number": s.row_number, "name": s.name, "reason": s.reason}
+            for s in result.skipped
+        ],
+    }

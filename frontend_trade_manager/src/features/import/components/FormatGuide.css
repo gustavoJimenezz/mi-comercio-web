@@ -11,37 +11,6 @@
 .format-guide-text { margin: 4px 0 0; font-size: 13px; color: var(--text-primary); }
 .format-guide-head .btn { text-decoration: none; white-space: nowrap; }
 
-/* Hoja simulada con aspecto de Excel (colores propios de la planilla, no de la paleta de la app). */
-.xls {
-  overflow-x: auto;
-  border: 1px solid #c6c6c6;
-  border-radius: var(--radius-sm);
-  background: #ffffff;
-  font-family: Calibri, Carlito, "Segoe UI", Arial, sans-serif;
-  font-size: 13px;
-}
-.xls-grid { border-collapse: collapse; min-width: 100%; }
-.xls-grid th,
-.xls-grid td { border: 1px solid #d4d4d4; padding: 3px 8px; white-space: nowrap; color: #1f1f1f; }
-.xls-corner,
-.xls-col,
-.xls-row { background: #f3f3f3; color: #616161; font-weight: 400; font-size: 12px; }
-.xls-col { text-align: center; min-width: 60px; }
-.xls-row { text-align: center; width: 32px; }
-.xls-header { background: #d9ead3; font-weight: 700; text-align: center; }
-.xls-active { outline: 2px solid #217346; outline-offset: -2px; }
-.xls-num { text-align: right; font-variant-numeric: tabular-nums; }
-.xls-code { font-family: ui-monospace, "Cascadia Mono", "Ubuntu Mono", monospace; font-size: 12px; }
-.xls-tabs { display: flex; border-top: 1px solid #d4d4d4; background: #f3f3f3; padding: 0 8px; }
-.xls-tab {
-  padding: 3px 14px;
-  background: #ffffff;
-  border-bottom: 2px solid #217346;
-  color: #217346;
-  font-weight: 600;
-  font-size: 12px;
-}
-
 .format-guide-columns td { vertical-align: top; }
 .format-guide-name { font-weight: 600; white-space: nowrap; }
 .format-guide-name .badge { margin-left: 8px; font-size: 11px; }

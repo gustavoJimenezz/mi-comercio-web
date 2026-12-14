@@ -512,9 +512,22 @@ def create_category(
     category_repo: CategoryRepository = Depends(get_category_repo),
     _auth: dict = Depends(require_admin),
 ):
-    """Crea una categoría."""
+    """Crea una categoría, o reactiva la dada de baja que tenga el mismo nombre.
+
+    Raises:
+        HTTPException: 400 si el nombre está vacío, es demasiado largo o ya
+            pertenece a una categoría activa.
+    """
+    name = body.name.strip()
     try:
-        saved = category_repo.save(Category(name=body.name.strip()))
+        existing = category_repo.get_by_name(name) if name else None
+        if existing is not None and existing.is_active:
+            raise ValueError(f"Ya existe una categoría con el nombre '{existing.name}'.")
+        if existing is not None:
+            category = Category(name=name, is_active=True, id=existing.id)
+        else:
+            category = Category(name=name)
+        saved = category_repo.save(category)
         session.commit()
     except ValueError as exc:
         raise _bad_request(session, exc) from exc

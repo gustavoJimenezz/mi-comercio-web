@@ -158,7 +158,7 @@ export function ImportView() {
             {unknownCategories.length > 0 && (
               <div className="import-warning">
                 Estas categorías no existen y esos productos quedarán sin categoría:{' '}
-                <strong>{unknownCategories.join(', ')}</strong>. Podés crearlas antes desde Inventario.
+                <strong>{unknownCategories.join(', ')}</strong>. Podés crearlas antes desde Categorías.
               </div>
             )}
 
