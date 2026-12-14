@@ -1,0 +1,63 @@
+.import {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.import-header { display: flex; align-items: baseline; gap: 12px; }
+.import-title { margin: 0; font-size: 20px; font-weight: 700; color: var(--text-primary); }
+.import-file { font-size: 13px; color: var(--text-secondary); }
+
+.import-panel { display: flex; flex-direction: column; gap: 12px; }
+.import-panel > input[type="file"] { max-width: 420px; }
+.import-intro { margin: 0; font-size: 14px; color: var(--text-primary); line-height: 1.5; }
+.import-subtitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.import-mapping {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px 16px;
+}
+.import-field { display: flex; flex-direction: column; gap: 4px; }
+.import-required { color: var(--danger); }
+.import-missing { border-color: var(--danger); }
+
+.import-hint { margin: 0; font-size: 12px; color: var(--text-hint); }
+.import-muted { color: var(--text-hint); }
+.import-mono { font-family: ui-monospace, "Cascadia Mono", "Ubuntu Mono", monospace; }
+
+.import-warning {
+  padding: 8px 12px;
+  border: 1px solid var(--warning-amber);
+  border-radius: var(--radius-md);
+  background: var(--warning-light);
+  color: var(--warning-hover);
+  font-size: 13px;
+}
+
+.import-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.import-table-card { padding: 0; overflow: auto; flex-shrink: 0; }
+.import-table-title { padding: 12px 16px 4px; }
+.import-tone-danger { color: var(--danger); }
+.import-tone-warning { color: var(--warning-hover); }
+
+.import-running { margin: 0; font-size: 15px; color: var(--primary); font-weight: 600; }
+
+.import-totals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.import-total { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.import-total-label { font-size: 12px; text-transform: uppercase; color: var(--text-secondary); }
+.import-total-value { font-size: 28px; font-weight: 700; }
+.import-total-success .import-total-value { color: var(--success); }
+.import-total-primary .import-total-value { color: var(--primary); }
+.import-total-muted .import-total-value { color: var(--text-secondary); }
+.import-total-danger .import-total-value { color: var(--danger); }

@@ -734,6 +734,7 @@ Formatos aceptados: `.csv` (UTF-8), `.xlsx` y `.xls`.
 ```json
 { "columns": ["EAN", "Descripcion", "Costo"], "preview": [ { "EAN": "779...", "Descripcion": "…", "Costo": "1.250,50" } ], "total_rows": 5000 }
 ```
+- Se omiten las filas vacías y las columnas sin encabezado que no tienen datos.
 **400**: extensión no soportada o archivo ilegible.
 
 ### POST `/api/import` (multipart)
@@ -741,7 +742,7 @@ Formatos aceptados: `.csv` (UTF-8), `.xlsx` y `.xls`.
 |-------|------|-------------|
 | `file` | archivo | Lista de precios |
 | `column_mapping` | string (JSON) | `{campo_destino: columna_del_archivo}` |
-| `global_margin` | string, opcional | Margen % que se aplica a todas las filas |
+| `global_margin` | string, opcional | Margen % para las filas sin `sale_price` válido |
 
 Campos destino de `column_mapping`:
 
@@ -750,6 +751,7 @@ Campos destino de `column_mapping`:
 | `barcode` | sí | Clave del upsert |
 | `name` | sí | Nombre del producto (solo se usa en altas) |
 | `net_cost` | sí | Costo. Acepta formato argentino (`1.250,50`) o inglés (`1250.50`) |
+| `sale_price` | no | Precio de venta final. Si es válido y `>=` costo, el margen se deduce de él para que el precio quede exacto |
 | `margin_percent` | no | Si falta y no se envía `global_margin`, se usa 30 |
 | `category` | no | Nombre de la categoría. Se resuelve contra las categorías activas sin distinguir mayúsculas |
 | `stock` | no | Stock **objetivo**. Si viene vacío, no se modifica |
@@ -759,13 +761,23 @@ Campos destino de `column_mapping`:
 
 Para ignorar una columna, el valor puede ser `"(sin asignar)"` o `"(ignorar)"`.
 
+Margen de cada fila, por prioridad:
+1. `sale_price` válido y `>=` costo.
+2. `global_margin`.
+3. `margin_percent` de la fila.
+4. 30.
+
+Si `sale_price` está mapeado pero la celda está vacía, es inválida o es menor al costo, la fila se importa con el margen de los pasos 2–4 y se registra una **advertencia**.
+
 Comportamiento por fila:
+- **Filas vacías:** se ignoran.
+- **Costo vacío o `<= 0`, código o nombre vacíos:** la fila no se importa y se registra un **error**.
 - **Código nuevo:** crea el producto con una variante. El stock inicial se registra como `RESTOCK`.
 - **Código existente:**
   - Actualiza costo, margen, stock mínimo y categoría.
   - Si cambia el costo, registra el cambio en `price_history`.
   - Si viene `stock`, la diferencia se registra como `ADJUSTMENT` ("Importación de lista de precios").
-- **Códigos repetidos en el archivo:** gana la última fila.
+- **Códigos repetidos en el archivo:** gana la última fila; las anteriores generan una advertencia.
 - Todo el lote se confirma en una sola transacción: si falla, no se aplica nada.
 
 **202**
@@ -778,9 +790,14 @@ Comportamiento por fila:
 ### GET `/api/import/status`
 **200**
 ```json
-{ "state": "done", "inserted": 120, "updated": 4300, "skipped": 580, "error_count": 3, "error_message": null }
+{
+  "state": "done", "inserted": 120, "updated": 4300, "skipped": 580, "error_count": 3, "error_message": null,
+  "errors": [ { "row_number": 27, "barcode": "7791813777021", "reason": "'cost_price' inválido o <= 0: '0'." } ],
+  "warnings": [ { "row_number": 5, "barcode": "7790315058201", "reason": "Precio de venta (1540) menor al costo (2000): se aplicó margen 30%." } ]
+}
 ```
 - `state` puede ser `idle`, `running`, `done` o `error`.
+- `errors` (filas no importadas) y `warnings` (filas importadas con aviso) traen como máximo 500 elementos cada una; `error_count` es el total real de errores.
 - El estado se guarda en la memoria del proceso: con varios workers (`POS_WORKERS > 1`), cada uno ve el suyo.
 
 ---

@@ -10,6 +10,8 @@ Columnas requeridas:
     cost_price    — Costo de compra (ej: "1.250,50" o "1250.50").
 
 Columnas opcionales (con defaults):
+    sale_price     — Precio de venta final. Si es válido y >= costo, el margen
+                     se deduce de él; si no, se usa el margen (con advertencia).
     margin_percent — Margen de ganancia % (default: "30.00").
     stock          — Stock objetivo de la variante (vacío: sin cambios; admite decimales).
     min_stock      — Stock mínimo para alerta (vacío: sin cambios; admite decimales).
@@ -32,6 +34,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Iterator, Union
 
+from backend_trade_manager.application.use_cases.manage_catalog import margin_from_price
 from backend_trade_manager.application.use_cases.update_bulk_prices import ImportRowError, ProductImportRow
 from backend_trade_manager.domain.models.unit import allows_fraction
 
@@ -135,6 +138,21 @@ def _cell_to_str(value: object) -> str:
     if isinstance(value, float) and value == int(value):
         return str(int(value))
     return str(value)
+
+
+def is_blank_row(row: dict[str, str]) -> bool:
+    """Indica si todas las celdas de la fila están vacías.
+
+    Las planillas suelen arrastrar filas vacías al final; se ignoran sin
+    reportarlas como error.
+
+    Args:
+        row: Fila como ``{columna: valor_str}``.
+
+    Returns:
+        True si no hay ningún valor.
+    """
+    return not any((v or "").strip() for v in row.values())
 
 
 def _read_csv(path: Path) -> ImportSheet:
@@ -249,11 +267,13 @@ class ParseResult:
 
     Attributes:
         valid_rows: Filas correctamente validadas, listas para el use case.
-        errors: Errores por fila (no abortan el lote).
+        errors: Errores por fila (no abortan el lote; la fila se descarta).
+        warnings: Advertencias por fila (la fila se importa igual).
     """
 
     valid_rows: list[ProductImportRow] = field(default_factory=list)
     errors: list[ImportRowError] = field(default_factory=list)
+    warnings: list[ImportRowError] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -350,17 +370,18 @@ class BulkPriceImporter:
         ``_UNASSIGNED`` o ``_IGNORE`` se omiten. El campo destino ``net_cost``
         se traduce internamente a ``cost_price`` para el validador.
 
-        Si ``global_margin`` se provee, sobreescribe incondicionalmente el
-        ``margin_percent`` de cada fila, ignorando el valor del archivo.
+        Prioridad del margen por fila: ``sale_price`` válido (>= costo) →
+        ``global_margin`` → ``margin_percent`` del archivo → 30%.
 
         Args:
             df: ImportSheet con todos los datos como strings.
             column_mapping: Mapeo ``{campo_destino: nombre_columna_archivo}``.
                             Campos destino: ``barcode``, ``name``, ``net_cost``,
-                            ``category``, ``stock``, ``min_stock``, ``unit``, ``label``.
+                            ``sale_price``, ``category``, ``stock``, ``min_stock``,
+                            ``unit``, ``label``.
                             Si es None, se usa el ImportSheet sin modificaciones.
-            global_margin: Margen de ganancia porcentual a aplicar a todas las
-                           filas. Si es None, se usa el valor del archivo o el
+            global_margin: Margen porcentual para las filas sin ``sale_price``
+                           válido. Si es None, se usa el valor del archivo o el
                            default de 30%.
 
         Returns:
@@ -392,10 +413,10 @@ class BulkPriceImporter:
 
         Args:
             df: ImportSheet con todos los datos como strings.
-            global_margin: Si se provee, sobreescribe el margen de cada fila.
+            global_margin: Margen para las filas sin ``sale_price`` válido.
 
         Returns:
-            ParseResult con filas válidas y errores acumulados.
+            ParseResult con filas válidas, errores y advertencias acumulados.
         """
         result = ParseResult()
 
@@ -407,9 +428,34 @@ class BulkPriceImporter:
             )
 
         for row_idx, row_data in enumerate(df.iter_rows(named=True), start=2):
+            if is_blank_row(row_data):
+                continue
             self._process_row(row_idx, row_data, result, global_margin=global_margin)
 
+        self._warn_duplicates(result)
         return result
+
+    @staticmethod
+    def _warn_duplicates(result: ParseResult) -> None:
+        """Agrega una advertencia por cada fila pisada por un código repetido.
+
+        El caso de uso conserva la última fila de cada código; las anteriores
+        se reportan para que el usuario sepa que no se aplicaron.
+
+        Args:
+            result: ParseResult con las filas válidas ya cargadas.
+        """
+        last_row: dict[str, int] = {row.barcode: row.source_row for row in result.valid_rows}
+        for row in result.valid_rows:
+            winner = last_row[row.barcode]
+            if row.source_row != winner:
+                result.warnings.append(
+                    ImportRowError(
+                        row_number=row.source_row,
+                        barcode=row.barcode,
+                        reason=f"Código repetido: se usa la fila {winner}.",
+                    )
+                )
 
     def _process_row(
         self,
@@ -426,7 +472,7 @@ class BulkPriceImporter:
             row_number: Número de fila en el archivo original (base 2 por encabezado).
             row_data: Diccionario con los valores de la fila como strings.
             result: ParseResult donde acumular válidos o errores.
-            global_margin: Si se provee, reemplaza incondicionalmente el margen de la fila.
+            global_margin: Margen para la fila si no trae ``sale_price`` válido.
         """
         barcode = (row_data.get("barcode") or "").strip()
 
@@ -463,22 +509,33 @@ class BulkPriceImporter:
             )
             return
 
-        if global_margin is not None:
-            margin_percent = global_margin
+        price_warning: str | None = None
+        sale_raw = (row_data.get("sale_price") or "").strip()
+        sale_price = self._parse_decimal(sale_raw) if sale_raw else None
+        if sale_price is not None and sale_price >= cost_price:
+            margin_percent = margin_from_price(cost_price, sale_price)
         else:
-            margin_raw = (
-                row_data.get("margin_percent") or _OPTIONAL_DEFAULTS["margin_percent"]
-            ).strip()
-            margin_percent = self._parse_decimal(margin_raw)
-            if margin_percent is None or margin_percent < Decimal("0"):
-                result.errors.append(
-                    ImportRowError(
-                        row_number=row_number,
-                        barcode=barcode,
-                        reason=f"'margin_percent' inválido: '{margin_raw}'.",
+            if global_margin is not None:
+                margin_percent = global_margin
+            else:
+                margin_raw = (
+                    row_data.get("margin_percent") or _OPTIONAL_DEFAULTS["margin_percent"]
+                ).strip()
+                margin_percent = self._parse_decimal(margin_raw)
+                if margin_percent is None or margin_percent < Decimal("0"):
+                    result.errors.append(
+                        ImportRowError(
+                            row_number=row_number,
+                            barcode=barcode,
+                            reason=f"'margin_percent' inválido: '{margin_raw}'.",
+                        )
                     )
+                    return
+            # Columna de precio mapeada pero sin precio usable: avisar.
+            if "sale_price" in row_data:
+                price_warning = self._sale_price_warning(
+                    sale_raw, sale_price, cost_price, margin_percent
                 )
-                return
 
         # stock/min_stock vacíos → None: en variantes existentes no se modifican.
         stock_raw = (row_data.get("stock") or "").strip()
@@ -531,6 +588,10 @@ class BulkPriceImporter:
 
         category_name = (row_data.get("category") or "").strip()
 
+        if price_warning:
+            result.warnings.append(
+                ImportRowError(row_number=row_number, barcode=barcode, reason=price_warning)
+            )
         result.valid_rows.append(
             ProductImportRow(
                 barcode=barcode,
@@ -544,6 +605,34 @@ class BulkPriceImporter:
                 unit=unit,
                 label=label,
             )
+        )
+
+    @staticmethod
+    def _sale_price_warning(
+        sale_raw: str,
+        sale_price: Decimal | None,
+        cost_price: Decimal,
+        margin_percent: Decimal,
+    ) -> str:
+        """Arma el motivo de la advertencia cuando no se pudo usar el precio de venta.
+
+        Args:
+            sale_raw: Valor original de la celda (vacío si no tiene precio).
+            sale_price: Valor parseado (None si es inválido).
+            cost_price: Costo de la fila.
+            margin_percent: Margen que se aplicó en su lugar.
+
+        Returns:
+            Texto de la advertencia.
+        """
+        margin_txt = f"{margin_percent.normalize():f}"
+        if not sale_raw:
+            return f"Sin precio de venta: se aplicó margen {margin_txt}%."
+        if sale_price is None:
+            return f"Precio de venta inválido ('{sale_raw}'): se aplicó margen {margin_txt}%."
+        return (
+            f"Precio de venta ({sale_price.normalize():f}) menor al costo "
+            f"({cost_price.normalize():f}): se aplicó margen {margin_txt}%."
         )
 
     @staticmethod

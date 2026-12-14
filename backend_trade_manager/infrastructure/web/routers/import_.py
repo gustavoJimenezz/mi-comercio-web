@@ -19,8 +19,16 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 
-from backend_trade_manager.application.use_cases.update_bulk_prices import ImportResult, UpdateBulkPrices
-from backend_trade_manager.infrastructure.importers.bulk_price_importer import BulkPriceImporter
+from backend_trade_manager.application.use_cases.update_bulk_prices import (
+    ImportResult,
+    ImportRowError,
+    UpdateBulkPrices,
+)
+from backend_trade_manager.infrastructure.importers.bulk_price_importer import (
+    BulkPriceImporter,
+    ImportSheet,
+    is_blank_row,
+)
 from backend_trade_manager.infrastructure.persistence.mariadb_category_repository import MariaDbCategoryRepository
 from backend_trade_manager.infrastructure.persistence.mariadb_product_repository import MariadbProductRepository
 from backend_trade_manager.infrastructure.persistence.mariadb_stock_movement_repository import (
@@ -36,14 +44,37 @@ logger = logging.getLogger(__name__)
 # Estado en memoria de la importación activa
 # ---------------------------------------------------------------------------
 
+# Tope de errores/advertencias detallados que se guardan en memoria.
+_MAX_ISSUES = 500
+
+
 @dataclass
 class ImportStatus:
+    """Estado de la importación en curso o de la última terminada."""
+
     state: Literal["idle", "running", "done", "error"] = "idle"
     inserted: int = 0
     updated: int = 0
     skipped: int = 0
     error_count: int = 0
     error_message: Optional[str] = None
+    errors: list[dict] = field(default_factory=list)
+    warnings: list[dict] = field(default_factory=list)
+
+
+def _issues_to_dicts(issues: list[ImportRowError]) -> list[dict]:
+    """Serializa errores/advertencias de fila, recortados a ``_MAX_ISSUES``.
+
+    Args:
+        issues: Errores o advertencias del parseo.
+
+    Returns:
+        Lista de ``{row_number, barcode, reason}``.
+    """
+    return [
+        {"row_number": i.row_number, "barcode": i.barcode, "reason": i.reason}
+        for i in issues[:_MAX_ISSUES]
+    ]
 
 
 _import_lock = threading.Lock()
@@ -74,6 +105,27 @@ def _validate_extension(filename: str) -> str:
     return suffix
 
 
+def _preview_payload(sheet: ImportSheet) -> dict:
+    """Arma la respuesta de preview sin filas vacías ni columnas de relleno.
+
+    Las columnas sin encabezado (``col_N``) que no tienen ningún dato se
+    descartan: suelen ser celdas con formato arrastrado en la planilla.
+
+    Args:
+        sheet: Hoja cargada.
+
+    Returns:
+        ``{columns, preview, total_rows}``.
+    """
+    rows = [r for r in sheet.iter_rows() if not is_blank_row(r)]
+    columns = [
+        c for c in sheet.columns
+        if not (c.startswith("col_") and not any((r.get(c) or "").strip() for r in rows))
+    ]
+    preview = [{c: r.get(c, "") for c in columns} for r in rows[:_PREVIEW_ROWS]]
+    return {"columns": columns, "preview": preview, "total_rows": len(rows)}
+
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -92,7 +144,7 @@ async def preview_file(
         ``{columns, preview, total_rows}``
         - ``columns``: lista de nombres de columnas del archivo.
         - ``preview``: primeras N filas como lista de dicts.
-        - ``total_rows``: total de filas de datos (sin encabezado).
+        - ``total_rows``: total de filas de datos (sin encabezado ni filas vacías).
 
     Raises:
         HTTPException 400: Si el archivo tiene extensión no soportada.
@@ -103,13 +155,7 @@ async def preview_file(
     tmp_path = _save_temp(content, suffix)
 
     try:
-        sheet = BulkPriceImporter().load(tmp_path)
-        all_rows = list(sheet.iter_rows())
-        return {
-            "columns": sheet.columns,
-            "preview": all_rows[:_PREVIEW_ROWS],
-            "total_rows": len(all_rows),
-        }
+        return _preview_payload(BulkPriceImporter().load(tmp_path))
     except (ValueError, FileNotFoundError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     finally:
@@ -132,11 +178,11 @@ async def start_import(
     Args (form-data):
         file: Archivo CSV, XLSX o XLS.
         column_mapping: JSON con el mapeo ``{campo_destino: columna_archivo}``.
-            Campos destino: ``barcode``, ``name``, ``net_cost``, ``category``,
-            ``stock``, ``min_stock``, ``unit``, ``label``.
+            Campos destino: ``barcode``, ``name``, ``net_cost``, ``sale_price``,
+            ``category``, ``stock``, ``min_stock``, ``unit``, ``label``.
             Si no se envía, se usa el nombre de columna del archivo tal cual.
-        global_margin: Margen de ganancia porcentual a aplicar a todas las filas.
-            Si no se envía, se usa el margen de cada fila o el default (30%).
+        global_margin: Margen porcentual para las filas sin ``sale_price``
+            válido. Si no se envía, se usa el margen de cada fila o el default (30%).
 
     Returns:
         HTTP 202 Accepted si la importación se inició correctamente.
@@ -147,6 +193,9 @@ async def start_import(
     """
     global _current_import
 
+    filename = file.filename or "archivo"
+    suffix = _validate_extension(filename)
+
     with _import_lock:
         if _current_import.state == "running":
             raise HTTPException(
@@ -154,9 +203,6 @@ async def start_import(
                 detail="Ya hay una importación en curso. Esperá que termine.",
             )
         _current_import = ImportStatus(state="running")
-
-    filename = file.filename or "archivo"
-    suffix = _validate_extension(filename)
 
     # Parsear column_mapping
     try:
@@ -205,6 +251,8 @@ async def start_import(
                         state="done",
                         error_count=len(parse_result.errors),
                         error_message="No se encontraron filas válidas en el archivo.",
+                        errors=_issues_to_dicts(parse_result.errors),
+                        warnings=_issues_to_dicts(parse_result.warnings),
                     )
                 return
 
@@ -228,6 +276,8 @@ async def start_import(
                     updated=result.updated,
                     skipped=result.skipped,
                     error_count=len(parse_result.errors),
+                    errors=_issues_to_dicts(parse_result.errors),
+                    warnings=_issues_to_dicts(parse_result.warnings),
                 )
 
         except Exception as exc:
@@ -247,7 +297,9 @@ def get_import_status(_auth: dict = Depends(require_admin)):
     """Retorna el estado de la importación en curso o la última completada.
 
     Returns:
-        ``{state, inserted, updated, skipped, error_count, error_message}``
+        ``{state, inserted, updated, skipped, error_count, error_message,
+        errors, warnings}``. ``errors`` y ``warnings`` son listas de
+        ``{row_number, barcode, reason}`` (máximo ``_MAX_ISSUES`` cada una).
     """
     with _import_lock:
         return {
@@ -257,4 +309,6 @@ def get_import_status(_auth: dict = Depends(require_admin)):
             "skipped": _current_import.skipped,
             "error_count": _current_import.error_count,
             "error_message": _current_import.error_message,
+            "errors": list(_current_import.errors),
+            "warnings": list(_current_import.warnings),
         }
