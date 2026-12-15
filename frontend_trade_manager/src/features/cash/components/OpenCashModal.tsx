@@ -1,6 +1,6 @@
 /**
- * Apertura de caja obligatoria: sin caja abierta no se puede vender (`POST /api/sales` → 409).
- * No se puede cerrar sin abrir la caja. Enter confirma.
+ * Apertura de caja obligatoria para vender: sin caja abierta no se puede vender (`POST /api/sales` → 409).
+ * Enter confirma. La "×" o Esc (`onDismiss`) cierran el modal sin abrir la caja.
  */
 
 import { useState, type FormEvent } from 'react'
@@ -11,7 +11,12 @@ import { useCashStore } from '../hooks/useCashStore'
 
 const MONEY_SCALE = 2
 
-export function OpenCashModal() {
+interface OpenCashModalProps {
+  /** Sale sin abrir la caja (la "×" o Esc). */
+  onDismiss: () => void
+}
+
+export function OpenCashModal({ onDismiss }: OpenCashModalProps) {
   const open = useCashStore((s) => s.open)
   const [amount, setAmount] = useState('0.00')
   const [error, setError] = useState('')
@@ -33,7 +38,7 @@ export function OpenCashModal() {
   }
 
   return (
-    <Modal title="Abrir caja" size="sm" dismissible={false}>
+    <Modal title="Abrir caja" size="sm" onClose={onDismiss} dismissible={!submitting}>
       <form onSubmit={(e) => void submit(e)}>
         <p className="cash-open-hint">No hay una caja abierta. Ingresá el efectivo inicial para empezar a vender.</p>
         <div className="form-group">

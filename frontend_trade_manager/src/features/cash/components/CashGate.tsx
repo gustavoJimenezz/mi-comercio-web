@@ -1,6 +1,8 @@
 /**
  * Consulta el estado de la caja al montar y exige abrirla antes de vender.
  * Muestra la apertura si no hay caja abierta, o un aviso con reintento si no se pudo consultar.
+ * La apertura se puede cerrar sin abrir la caja: vuelve a pedirse en la próxima consulta del estado
+ * (al volver al panel de venta o al intentar cobrar).
  */
 
 import { useEffect } from 'react'
@@ -13,6 +15,8 @@ export function CashGate() {
   const status = useCashStore((s) => s.status)
   const isOpen = useCashStore((s) => s.state?.is_open ?? false)
   const refresh = useCashStore((s) => s.refresh)
+  const dismissed = useCashStore((s) => s.openPromptDismissed)
+  const dismiss = useCashStore((s) => s.dismissOpenPrompt)
 
   useEffect(() => {
     void refresh()
@@ -28,6 +32,6 @@ export function CashGate() {
       </Modal>
     )
   }
-  if (status === 'ready' && !isOpen) return <OpenCashModal />
+  if (status === 'ready' && !isOpen && !dismissed) return <OpenCashModal onDismiss={dismiss} />
   return null
 }

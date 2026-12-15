@@ -1,8 +1,10 @@
 /**
  * Acciones de la venta: consultar precio (F10), cobrar (F12 / F4) y cerrar caja (sin atajo).
- * "Cobrar" se habilita solo cuando hay productos en el carrito.
+ * "Cobrar" se habilita solo cuando hay productos en el carrito. Si no hay caja abierta (el usuario
+ * cerró la apertura sin abrirla), "Cerrar caja" pasa a ser "Abrir caja" y vuelve a mostrar la apertura.
  */
 
+import { useCashStore } from '../../cash'
 import { useCartStore } from '../hooks/useCartStore'
 
 interface SaleActionsProps {
@@ -16,6 +18,10 @@ interface SaleActionsProps {
 
 export function SaleActions({ onPriceCheck, onCheckout, onCloseCash }: SaleActionsProps) {
   const hasItems = useCartStore((state) => state.items.length > 0)
+  const cashOpen = useCashStore((s) => s.state?.is_open ?? false)
+  // Vuelve a consultar el estado: si la caja sigue cerrada, reaparece la apertura
+  // (y si otra terminal ya la abrió, el panel queda habilitado).
+  const refreshCash = useCashStore((s) => s.refresh)
 
   return (
     <section className="card sales-card sales-actions">
@@ -41,14 +47,24 @@ export function SaleActions({ onPriceCheck, onCheckout, onCloseCash }: SaleActio
         [F12] Cobrar
       </button>
       <p className="sales-actions-hint">(Abre el modal para finalizar o cancelar la compra)</p>
-      <button
-        type="button"
-        className="btn btn-danger-ghost btn-full sales-close-cash-btn"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={onCloseCash}
-      >
-        Cerrar caja
-      </button>
+      {cashOpen ? (
+        <button
+          type="button"
+          className="btn btn-danger-ghost btn-full sales-close-cash-btn"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={onCloseCash}
+        >
+          Cerrar caja
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="btn btn-primary btn-full sales-close-cash-btn"
+          onClick={() => void refreshCash()}
+        >
+          Abrir caja
+        </button>
+      )}
     </section>
   )
 }

@@ -3,6 +3,8 @@
  *
  * `unknown` hasta la primera consulta; `ready` con `state` cargado; `error` si no se pudo consultar.
  * Otros features (ej. cobro ante un 409) llaman a `refresh()` para resincronizar.
+ * `openPromptDismissed` indica que el usuario cerró la apertura de caja sin abrirla; cada `refresh()`
+ * lo limpia, así la apertura vuelve a pedirse cuando hace falta (ej. al intentar cobrar).
  */
 
 import { create } from 'zustand'
@@ -14,6 +16,10 @@ export type CashStatus = 'unknown' | 'ready' | 'error'
 interface CashStore {
   status: CashStatus
   state: CashStateResponse | null
+  /** `true` si el usuario cerró la apertura de caja sin abrirla. */
+  openPromptDismissed: boolean
+  /** Oculta la apertura de caja hasta la próxima consulta del estado. */
+  dismissOpenPrompt: () => void
   /** Consulta `GET /api/cash/state`. */
   refresh: () => Promise<void>
   /** Abre la caja con el monto inicial (2 decimales). Propaga `ApiError` si falla. */
@@ -31,13 +37,16 @@ interface CashStore {
 export const useCashStore = create<CashStore>((set) => ({
   status: 'unknown',
   state: null,
+  openPromptDismissed: false,
+
+  dismissOpenPrompt: () => set({ openPromptDismissed: true }),
 
   refresh: async () => {
     try {
       const state = await cashService.getState()
-      set({ status: 'ready', state })
+      set({ status: 'ready', state, openPromptDismissed: false })
     } catch {
-      set({ status: 'error' })
+      set({ status: 'error', openPromptDismissed: false })
     }
   },
 
@@ -48,5 +57,5 @@ export const useCashStore = create<CashStore>((set) => ({
 
   close: (closingAmount) => cashService.close({ closing_amount: closingAmount }),
 
-  reset: () => set({ status: 'unknown', state: null }),
+  reset: () => set({ status: 'unknown', state: null, openPromptDismissed: false }),
 }))
