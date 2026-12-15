@@ -2,7 +2,8 @@
  * Panel de administración: menú lateral con las secciones y área de contenido con la sección activa.
  * Las secciones se filtran por el rol de la sesión: el admin ve todas; el operador, solo
  * Inventario (en modo lectura), Reponer stock, Historial de caja e Historial de ventas.
- * El submenú «Gestor de datos» agrupa el catálogo y la administración de accesos.
+ * Para el admin, el submenú «Gestor de datos» agrupa el catálogo y la administración de accesos;
+ * el operador ve un menú plano, sin el submenú.
  * Un operador puede pasar a administrador desde el pie del menú (valida usuario admin + PIN).
  */
 
@@ -82,23 +83,28 @@ export function AdminPanel({ isAdmin, onRequestAdmin }: AdminPanelProps) {
   return (
     <div className="admin-panel">
       <nav className="admin-sidebar" aria-label="Secciones de administración">
-        <div className="admin-sidebar-group">
-          <button
-            type="button"
-            className="admin-sidebar-group-title"
-            aria-expanded={dataManagerOpen}
-            aria-controls="admin-data-manager"
-            onClick={() => setDataManagerOpen((open) => !open)}
-          >
-            <span>Gestor de datos</span>
-            <span className="admin-sidebar-caret" aria-hidden="true">{dataManagerOpen ? '▾' : '▸'}</span>
-          </button>
-          {dataManagerOpen && (
-            <div id="admin-data-manager" className="admin-sidebar-group-items">
-              {dataManagerItems.map((item) => renderItem(item, true))}
-            </div>
-          )}
-        </div>
+        {isAdmin ? (
+          <div className="admin-sidebar-group">
+            <button
+              type="button"
+              className="admin-sidebar-group-title"
+              aria-expanded={dataManagerOpen}
+              aria-controls="admin-data-manager"
+              onClick={() => setDataManagerOpen((open) => !open)}
+            >
+              <span>Gestor de datos</span>
+              <span className="admin-sidebar-caret" aria-hidden="true">{dataManagerOpen ? '▾' : '▸'}</span>
+            </button>
+            {dataManagerOpen && (
+              <div id="admin-data-manager" className="admin-sidebar-group-items">
+                {dataManagerItems.map((item) => renderItem(item, true))}
+              </div>
+            )}
+          </div>
+        ) : (
+          // Al operador solo le queda Inventario del submenú: se muestra suelto, sin el grupo.
+          dataManagerItems.map((item) => renderItem(item))
+        )}
 
         {navItems.map((item) => renderItem(item))}
 
