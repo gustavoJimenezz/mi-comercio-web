@@ -136,7 +136,9 @@ export function UsersView() {
                         {ROLE_LABELS[user.role]}
                       </span>
                     </td>
-                    <td className="text-right users-muted">{user.idle_timeout_minutes} min</td>
+                    <td className="text-right users-muted">
+                      {user.idle_timeout_minutes === 0 ? 'Desactivado' : `${user.idle_timeout_minutes} min`}
+                    </td>
                     <td className={user.is_active ? 'users-active' : 'users-muted'}>
                       {user.is_active ? 'Activo' : 'Inactivo'}
                     </td>

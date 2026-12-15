@@ -1,7 +1,7 @@
 /**
  * «Editar mi perfil» (menú del engranaje), en dos pasos:
  * 1. Pide el PIN actual (`POST /api/auth/me/verify-pin`).
- * 2. Edita foto, nombre, bloqueo de pantalla y PIN. El PIN del paso 1 queda en memoria del modal
+ * 2. Edita foto, nombre, bloqueo de pantalla (se puede desactivar: `idle_timeout_minutes = 0`) y PIN. El PIN del paso 1 queda en memoria del modal
  *    y viaja como `current_pin` en cada guardado: el servidor lo vuelve a verificar.
  * Al guardar se sube primero la foto y después el resto: si el `PUT` cambia el PIN, la foto ya
  * se subió con el anterior. Cada respuesta actualiza la sesión, así el header y el bloqueo por
@@ -20,6 +20,10 @@ import './ProfileModal.css'
 
 const MIN_IDLE_MINUTES = 1
 const MAX_IDLE_MINUTES = 480
+/** Minutos que se proponen al reactivar el bloqueo si estaba desactivado. */
+const DEFAULT_IDLE_MINUTES = 20
+/** `idle_timeout_minutes` que desactiva el bloqueo por inactividad. */
+const IDLE_DISABLED = 0
 const PIN_PATTERN = /^\d{4}$/
 
 /** Cambio de foto pendiente hasta guardar. */
@@ -48,6 +52,7 @@ function validate(
   changingPin: boolean,
   newPin: string,
   newPinConfirm: string,
+  idleEnabled: boolean,
   idle: string,
 ): string {
   if (!name.trim()) return 'El nombre no puede estar vacío.'
@@ -55,6 +60,7 @@ function validate(
     if (!PIN_PATTERN.test(newPin)) return 'El PIN nuevo debe tener exactamente 4 dígitos.'
     if (newPin !== newPinConfirm) return 'Los PIN nuevos no coinciden.'
   }
+  if (!idleEnabled) return ''
   const minutes = Number(idle)
   if (!Number.isInteger(minutes) || minutes < MIN_IDLE_MINUTES || minutes > MAX_IDLE_MINUTES) {
     return `El bloqueo de pantalla debe ser de ${MIN_IDLE_MINUTES} a ${MAX_IDLE_MINUTES} minutos.`
@@ -154,7 +160,10 @@ interface ProfileFormProps {
 function ProfileForm({ user, currentPin, onClose }: ProfileFormProps) {
   const setSessionUser = useSession((s) => s.setUser)
   const [name, setName] = useState(user.user_name)
-  const [idle, setIdle] = useState(String(user.idle_timeout_minutes))
+  const [idleEnabled, setIdleEnabled] = useState(user.idle_timeout_minutes !== IDLE_DISABLED)
+  const [idle, setIdle] = useState(
+    String(user.idle_timeout_minutes !== IDLE_DISABLED ? user.idle_timeout_minutes : DEFAULT_IDLE_MINUTES),
+  )
   /** Los campos de PIN nuevo están ocultos hasta que se pide cambiarlo. */
   const [changingPin, setChangingPin] = useState(false)
   const [newPin, setNewPin] = useState('')
@@ -202,7 +211,7 @@ function ProfileForm({ user, currentPin, onClose }: ProfileFormProps) {
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (saving || processingImage) return
-    const invalid = validate(name, changingPin, newPin, newPinConfirm, idle)
+    const invalid = validate(name, changingPin, newPin, newPinConfirm, idleEnabled, idle)
     if (invalid) {
       setError(invalid)
       return
@@ -210,7 +219,7 @@ function ProfileForm({ user, currentPin, onClose }: ProfileFormProps) {
     setError('')
     setSaving(true)
 
-    const minutes = Number(idle)
+    const minutes = idleEnabled ? Number(idle) : IDLE_DISABLED
     const body: UpdateProfileRequest = { current_pin: currentPin }
     if (name.trim() !== user.user_name) body.name = name.trim()
     if (minutes !== user.idle_timeout_minutes) body.idle_timeout_minutes = minutes
@@ -273,17 +282,29 @@ function ProfileForm({ user, currentPin, onClose }: ProfileFormProps) {
       </div>
 
       <div className="form-group">
-        <label className="form-label" htmlFor="profile-idle">Bloquear pantalla tras (minutos sin actividad)</label>
-        <input
-          id="profile-idle"
-          type="number"
-          className="input profile-idle"
-          min={MIN_IDLE_MINUTES}
-          max={MAX_IDLE_MINUTES}
-          step={1}
-          value={idle}
-          onChange={(e) => setIdle(e.target.value)}
-        />
+        <label className="profile-check">
+          <input type="checkbox" checked={idleEnabled} onChange={(e) => setIdleEnabled(e.target.checked)} />
+          Bloquear la pantalla por inactividad
+        </label>
+        {idleEnabled ? (
+          <>
+            <label className="form-label" htmlFor="profile-idle">Bloquear pantalla tras (minutos sin actividad)</label>
+            <input
+              id="profile-idle"
+              type="number"
+              className="input profile-idle"
+              min={MIN_IDLE_MINUTES}
+              max={MAX_IDLE_MINUTES}
+              step={1}
+              value={idle}
+              onChange={(e) => setIdle(e.target.value)}
+            />
+          </>
+        ) : (
+          <p className="profile-hint profile-idle-off">
+            La pantalla solo se bloquea desde «Bloquear pantalla» del menú.
+          </p>
+        )}
       </div>
 
       {changingPin ? (

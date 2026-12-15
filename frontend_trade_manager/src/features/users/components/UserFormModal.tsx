@@ -50,12 +50,20 @@ function sanitizePin(value: string): string {
 }
 
 /** Valida el formulario; devuelve el mensaje de error o `''`. */
-function validate(name: string, pin: string, pinConfirm: string, idle: string, isNew: boolean): string {
+function validate(
+  name: string,
+  pin: string,
+  pinConfirm: string,
+  idle: string,
+  isNew: boolean,
+  idleDisabledKept: boolean,
+): string {
   if (!name.trim()) return 'El nombre no puede estar vacío.'
   if (isNew || pin !== '') {
     if (!PIN_PATTERN.test(pin)) return 'El PIN debe tener exactamente 4 dígitos.'
     if (pin !== pinConfirm) return 'Los PIN no coinciden.'
   }
+  if (idleDisabledKept) return ''
   const minutes = Number(idle)
   if (!Number.isInteger(minutes) || minutes < MIN_IDLE_MINUTES || minutes > MAX_IDLE_MINUTES) {
     return `El bloqueo de pantalla debe ser de ${MIN_IDLE_MINUTES} a ${MAX_IDLE_MINUTES} minutos.`
@@ -105,7 +113,9 @@ export function UserFormModal({ user, onCreate, onUpdate, onAvatarChange, onSave
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (saving || processingImage) return
-    const invalid = validate(name, pin, pinConfirm, idle, isNew)
+    // El usuario desactivó su bloqueo desde su perfil (0): si no se toca el campo, se respeta.
+    const idleDisabledKept = !isNew && user.idle_timeout_minutes === 0 && idle === '0'
+    const invalid = validate(name, pin, pinConfirm, idle, isNew, idleDisabledKept)
     if (invalid) {
       setError(invalid)
       return
@@ -251,6 +261,11 @@ export function UserFormModal({ user, onCreate, onUpdate, onAvatarChange, onSave
             value={idle}
             onChange={(e) => setIdle(e.target.value)}
           />
+          {!isNew && user.idle_timeout_minutes === 0 && (
+            <p className="users-form-hint">
+              El usuario desactivó el bloqueo desde su perfil (0). Ingresá minutos para volver a activarlo.
+            </p>
+          )}
         </div>
 
         {error && (
