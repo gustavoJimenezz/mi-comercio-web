@@ -11,7 +11,7 @@ Endpoints:
     PUT    /api/variants/{id}                         — editar variante (sin stock)
     DELETE /api/variants/{id}                         — baja lógica de variante
     GET    /api/variants/{id}/stock-movements         — historial de stock
-    POST   /api/variants/{id}/stock-movements         — reposición / ajuste
+    POST   /api/variants/{id}/stock-movements         — reposición (auth) / ajuste (admin)
     GET    /api/categories                            — categorías activas
     POST   /api/categories | PUT/DELETE /{id}         — ABM de categorías (baja lógica)
     POST   /api/payment-methods | PUT /{id}           — ABM de medios de pago
@@ -530,9 +530,20 @@ def create_stock_movement(
     session: Session = Depends(get_session),
     variant_repo: VariantRepository = Depends(get_variant_repo),
     movement_repo: StockMovementRepository = Depends(get_stock_movement_repo),
-    auth: dict = Depends(require_admin),
+    auth: dict = Depends(require_auth),
 ):
-    """Registra una reposición (RESTOCK) o un ajuste (ADJUSTMENT) de stock."""
+    """Registra una reposición (RESTOCK) o un ajuste (ADJUSTMENT) de stock.
+
+    Cualquier usuario autenticado puede reponer; los ajustes exigen rol admin.
+
+    Raises:
+        HTTPException 403: Si un usuario sin rol admin intenta un ``ADJUSTMENT``.
+    """
+    if body.movement_type == "ADJUSTMENT" and auth["user_role"] != UserRole.ADMIN.value:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo un administrador puede ajustar el stock.",
+        )
     try:
         movement = AdjustStock(variant_repo, movement_repo).execute(
             variant_id=variant_id,

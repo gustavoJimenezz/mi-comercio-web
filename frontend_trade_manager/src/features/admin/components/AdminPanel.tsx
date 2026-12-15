@@ -1,6 +1,9 @@
 /**
- * Panel de administrador: menú lateral con las secciones y área de contenido con la sección activa.
- * Las secciones se agregan una por vez según `doc/plan-frontend-nuevo.md`.
+ * Panel de administración: menú lateral con las secciones y área de contenido con la sección activa.
+ * Las secciones se filtran por el rol de la sesión: el admin ve todas; el operador, solo
+ * Inventario (en modo lectura), Reponer stock, Historial de caja e Historial de ventas.
+ * El submenú «Gestor de datos» agrupa el catálogo y la administración de accesos.
+ * Un operador puede pasar a administrador desde el pie del menú (valida usuario admin + PIN).
  */
 
 import { useState } from 'react'
@@ -13,7 +16,7 @@ import { RestockView } from '../../stock'
 import { UsersView } from '../../users'
 import './AdminPanel.css'
 
-/** Secciones disponibles del panel de administrador. */
+/** Secciones disponibles del panel de administración. */
 type AdminSection =
   | 'inventory'
   | 'categories'
@@ -27,40 +30,89 @@ type AdminSection =
 interface NavItem {
   key: AdminSection
   label: string
+  /** Solo visible para usuarios con rol `admin`. */
+  adminOnly?: boolean
 }
 
+/** Secciones sueltas del menú lateral. */
 const NAV_ITEMS: NavItem[] = [
-  { key: 'inventory', label: 'Inventario' },
-  { key: 'categories', label: 'Categorías' },
   { key: 'restock', label: 'Reponer stock' },
-  { key: 'import', label: 'Importar lista' },
   { key: 'cash_history', label: 'Historial de caja' },
   { key: 'sales_history', label: 'Historial de ventas' },
-  { key: 'users', label: 'Usuarios' },
-  { key: 'devices', label: 'Equipos autorizados' },
 ]
 
-export function AdminPanel() {
-  const [section, setSection] = useState<AdminSection>('inventory')
+/** Secciones del submenú «Gestor de datos». */
+const DATA_MANAGER_ITEMS: NavItem[] = [
+  { key: 'inventory', label: 'Inventario' },
+  { key: 'categories', label: 'Categorías', adminOnly: true },
+  { key: 'import', label: 'Importar lista', adminOnly: true },
+  { key: 'users', label: 'Usuarios', adminOnly: true },
+  { key: 'devices', label: 'Equipos autorizados', adminOnly: true },
+]
+
+interface AdminPanelProps {
+  /** `true` si la sesión tiene rol `admin`. */
+  isAdmin: boolean
+  /** Pide ingresar como administrador (solo se ofrece a quien no lo es). */
+  onRequestAdmin: () => void
+}
+
+export function AdminPanel({ isAdmin, onRequestAdmin }: AdminPanelProps) {
+  const [selected, setSelected] = useState<AdminSection>('inventory')
+  const [dataManagerOpen, setDataManagerOpen] = useState(true)
+
+  const visible = (items: NavItem[]) => items.filter((item) => isAdmin || !item.adminOnly)
+  const navItems = visible(NAV_ITEMS)
+  const dataManagerItems = visible(DATA_MANAGER_ITEMS)
+  // Si la sección elegida dejó de estar permitida, se vuelve a Inventario (visible para todos).
+  const section = [...navItems, ...dataManagerItems].some((i) => i.key === selected) ? selected : 'inventory'
+
+  const renderItem = (item: NavItem, nested = false) => (
+    <button
+      key={item.key}
+      type="button"
+      className={`admin-sidebar-item${nested ? ' nested' : ''}${section === item.key ? ' active' : ''}`}
+      aria-current={section === item.key ? 'page' : undefined}
+      onClick={() => setSelected(item.key)}
+    >
+      {item.label}
+    </button>
+  )
 
   return (
     <div className="admin-panel">
       <nav className="admin-sidebar" aria-label="Secciones de administración">
-        {NAV_ITEMS.map((item) => (
+        <div className="admin-sidebar-group">
           <button
-            key={item.key}
             type="button"
-            className={`admin-sidebar-item${section === item.key ? ' active' : ''}`}
-            aria-current={section === item.key ? 'page' : undefined}
-            onClick={() => setSection(item.key)}
+            className="admin-sidebar-group-title"
+            aria-expanded={dataManagerOpen}
+            aria-controls="admin-data-manager"
+            onClick={() => setDataManagerOpen((open) => !open)}
           >
-            {item.label}
+            <span>Gestor de datos</span>
+            <span className="admin-sidebar-caret" aria-hidden="true">{dataManagerOpen ? '▾' : '▸'}</span>
           </button>
-        ))}
+          {dataManagerOpen && (
+            <div id="admin-data-manager" className="admin-sidebar-group-items">
+              {dataManagerItems.map((item) => renderItem(item, true))}
+            </div>
+          )}
+        </div>
+
+        {navItems.map((item) => renderItem(item))}
+
+        {!isAdmin && (
+          <div className="admin-sidebar-footer">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onRequestAdmin}>
+              Ingresar como administrador
+            </button>
+          </div>
+        )}
       </nav>
 
       <section className="admin-content">
-        {section === 'inventory' && <InventoryView />}
+        {section === 'inventory' && <InventoryView readOnly={!isAdmin} />}
         {section === 'categories' && <CategoriesView />}
         {section === 'restock' && <RestockView />}
         {section === 'import' && <ImportView />}

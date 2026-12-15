@@ -1,6 +1,7 @@
 /**
  * Admin › Inventario: productos activos con sus variantes (una fila por variante, agrupadas por
  * producto), filtro local por nombre/variante/código/categoría, alta, edición y baja lógica.
+ * En modo lectura (`readOnly`, usuarios sin rol admin) solo se busca y consulta: sin alta, edición ni baja.
  */
 
 import { Fragment, useMemo, useState } from 'react'
@@ -16,9 +17,13 @@ import './InventoryView.css'
 /** Modal abierto: alta (`product: null`), edición o baja. */
 type ModalState = { kind: 'form'; product: Product | null } | { kind: 'delete'; product: Product } | null
 
-const COLUMNS = 10
+interface InventoryViewProps {
+  /** Oculta el alta, la edición y la baja (el backend las reserva al rol admin). */
+  readOnly?: boolean
+}
 
-export function InventoryView() {
+export function InventoryView({ readOnly = false }: InventoryViewProps) {
+  const columns = readOnly ? 9 : 10
   const { products, categories, status, error, saveProduct, deleteProduct } = useInventory()
   const [filter, setFilter] = useState('')
   const [modal, setModal] = useState<ModalState>(null)
@@ -81,9 +86,11 @@ export function InventoryView() {
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           />
-          <button type="button" className="btn btn-primary" onClick={() => openForm(null)}>
-            + Nuevo producto
-          </button>
+          {!readOnly && (
+            <button type="button" className="btn btn-primary" onClick={() => openForm(null)}>
+              + Nuevo producto
+            </button>
+          )}
         </div>
       </header>
 
@@ -111,13 +118,13 @@ export function InventoryView() {
               <th className="text-right">Precio</th>
               <th className="text-right">Stock</th>
               <th className="text-right">Mín.</th>
-              <th aria-label="Acciones" />
+              {!readOnly && <th aria-label="Acciones" />}
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={COLUMNS} className="table-empty">
+                <td colSpan={columns} className="table-empty">
                   {status === 'loading' ? 'Cargando…' : filter ? 'Sin resultados' : 'No hay productos cargados'}
                 </td>
               </tr>
@@ -148,7 +155,7 @@ export function InventoryView() {
                           {formatQuantity(v.stock)} <span className="inventory-unit">{v.unit}</span>
                         </td>
                         <td className="text-right inventory-muted">{formatQuantity(v.min_stock)}</td>
-                        {i === 0 && (
+                        {i === 0 && !readOnly && (
                           <td rowSpan={span} className="inventory-actions">
                             <button type="button" className="btn btn-secondary btn-sm" onClick={() => openForm(product)}>
                               Editar

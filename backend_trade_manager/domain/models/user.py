@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum
 from typing import Optional
@@ -41,7 +41,7 @@ class User:
         failed_pin_attempts: Intentos de PIN fallidos consecutivos.
         pin_locked_until: Hasta cuándo rechaza cualquier PIN por exceso de
             intentos (None = no bloqueado).
-        id: Identificador único asignado por la DB (0 = no persistido aún).
+        id: Identificador único asignado por la DB (None antes de persistir).
     """
 
     name: str
@@ -51,7 +51,7 @@ class User:
     idle_timeout_minutes: int = DEFAULT_IDLE_TIMEOUT_MINUTES
     failed_pin_attempts: int = 0
     pin_locked_until: Optional[datetime] = None
-    id: int = field(default=0)
+    id: Optional[int] = None
 
     @property
     def is_admin(self) -> bool:

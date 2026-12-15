@@ -11,7 +11,7 @@ autorización vence a los ``store_settings.device_auth_days`` días de
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -28,7 +28,7 @@ class Device:
         created_at: Momento de la autorización.
         last_seen_at: Último uso del equipo.
         revoked_at: Momento de la revocación (None = vigente).
-        id: PK asignada por la DB (0 = no persistido).
+        id: PK asignada por la DB (None antes de persistir).
     """
 
     token_hash: str
@@ -38,7 +38,7 @@ class Device:
     created_at: datetime
     last_seen_at: datetime
     revoked_at: Optional[datetime] = None
-    id: int = field(default=0)
+    id: Optional[int] = None
 
     @property
     def is_active(self) -> bool:

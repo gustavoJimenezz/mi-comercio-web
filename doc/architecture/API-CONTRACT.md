@@ -640,7 +640,7 @@ Da de baja la variante. Si era la última variante activa del producto, también
 | Método | Ruta | Auth | Descripción |
 |--------|------|------|-------------|
 | GET | `/api/variants/{variant_id}/stock-movements?limit=200` | auth | Historial de movimientos de stock |
-| POST | `/api/variants/{variant_id}/stock-movements` | admin | Registra una reposición o un ajuste |
+| POST | `/api/variants/{variant_id}/stock-movements` | auth (`ADJUSTMENT`: admin) | Registra una reposición o un ajuste |
 
 Tipos de movimiento:
 
@@ -690,6 +690,7 @@ Hay que enviar **exactamente uno** de estos dos campos: `quantity_delta` o `targ
 | `target_stock` igual al stock actual | 400 |
 | Fracción en una unidad discreta | 400 |
 | La variante no existe | 404 |
+| `ADJUSTMENT` de un usuario sin rol `admin` (un operador solo puede reponer) | 403 |
 
 **201**
 ```json

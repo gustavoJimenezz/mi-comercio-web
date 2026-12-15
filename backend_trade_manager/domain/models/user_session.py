@@ -7,7 +7,7 @@ token aleatorio cuyo hash se guarda aquí.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -28,7 +28,7 @@ class UserSession:
         expires_at: Vencimiento absoluto.
         locked_at: Momento del bloqueo de pantalla (None = desbloqueada).
         revoked_at: Momento del cierre o revocación (None = vigente).
-        id: PK asignada por la DB (0 = no persistido).
+        id: PK asignada por la DB (None antes de persistir).
     """
 
     token_hash: str
@@ -39,7 +39,7 @@ class UserSession:
     expires_at: datetime
     locked_at: Optional[datetime] = None
     revoked_at: Optional[datetime] = None
-    id: int = field(default=0)
+    id: Optional[int] = None
 
     @classmethod
     def start(cls, token_hash: str, user_id: int, device_id: int, now: datetime) -> "UserSession":

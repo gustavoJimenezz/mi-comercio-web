@@ -14,7 +14,7 @@ import type { AppView } from './AppLayout'
 interface AppHeaderProps {
   user: SessionUser
   view: AppView
-  /** Pide el acceso al panel de administrador (abre la validación de usuario admin). */
+  /** Abre el panel de administración con la sesión actual (las secciones se filtran por rol). */
   onOpenAdmin: () => void
   /** Vuelve al panel de venta. */
   onOpenSales: () => void

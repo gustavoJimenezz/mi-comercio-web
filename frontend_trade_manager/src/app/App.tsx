@@ -3,7 +3,9 @@
  * 1. Si el navegador no es un equipo autorizado, muestra el ingreso con Google.
  * 2. En un equipo autorizado sin sesión, muestra el login con usuario + PIN.
  * Con sesión: panel de venta (con la apertura de caja si no hay una abierta) o panel de
- * administrador, al que se entra validando un usuario admin desde el menú del header.
+ * administración, al que se entra directo desde el menú del header con la sesión actual: sus
+ * secciones se filtran por rol. Un operador puede pasar a administrador desde el panel validando
+ * un usuario admin + PIN (la sesión pasa a ese admin).
  * Tras `idle_timeout_minutes` sin actividad la pantalla se bloquea; la app sigue montada debajo
  * del bloqueo para no perder la venta en curso.
  */
@@ -53,13 +55,13 @@ export default function App() {
     <AppLayout
       user={user}
       view={view}
-      onOpenAdmin={() => setAdminAccessOpen(true)}
+      onOpenAdmin={() => setView('admin')}
       onOpenSales={() => setView('sales')}
       onLock={() => void lock()}
       onLogout={handleLogout}
     >
       {view === 'admin' ? (
-        <AdminPanel />
+        <AdminPanel isAdmin={user.user_role === 'admin'} onRequestAdmin={() => setAdminAccessOpen(true)} />
       ) : (
         <>
           <SalesPanel shortcutsEnabled={!adminAccessOpen && !locked} />
@@ -69,10 +71,7 @@ export default function App() {
       {adminAccessOpen && !locked && (
         <AdminAccessModal
           onClose={() => setAdminAccessOpen(false)}
-          onSuccess={() => {
-            setAdminAccessOpen(false)
-            setView('admin')
-          }}
+          onSuccess={() => setAdminAccessOpen(false)}
         />
       )}
       {locked && <LockScreen onSwitchUser={handleLogout} />}
