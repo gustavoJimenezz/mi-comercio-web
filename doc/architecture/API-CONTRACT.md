@@ -165,7 +165,7 @@ Los errores de validación de esquema de Pydantic (un campo faltante o con tipo 
 ```json
 { "user_id": 1, "user_name": "Administrador", "user_role": "admin", "idle_timeout_minutes": 20, "avatar_url": null }
 ```
-- `idle_timeout_minutes`: minutos sin actividad tras los que el cliente bloquea la pantalla. El servidor aplica el mismo límite.
+- `idle_timeout_minutes`: minutos sin actividad tras los que el cliente bloquea la pantalla. El servidor aplica el mismo límite. `0` = bloqueo por inactividad desactivado (solo se bloquea con `POST /api/auth/lock`).
 - `avatar_url`: como en `GET /api/auth/users`.
 
 | Código | Cuándo |
@@ -210,6 +210,7 @@ Todo es opcional salvo `current_pin`; lo que no se envía no cambia.
 ```json
 { "current_pin": "1234", "name": "Ana López", "idle_timeout_minutes": 30, "new_pin": "1357", "remove_avatar": false }
 ```
+- `idle_timeout_minutes`: de 1 a 480, o `0` para desactivar el bloqueo por inactividad. Solo el perfil propio acepta `0`; el ABM de usuarios exige de 1 a 480.
 - `new_pin`: 4 dígitos. Limpia el bloqueo por intentos.
 - `remove_avatar: true` quita la foto.
 
@@ -218,7 +219,7 @@ Todo es opcional salvo `current_pin`; lo que no se envía no cambia.
 | Código | Cuándo |
 |--------|--------|
 | 400 | Nombre vacío, de más de 100 caracteres o repetido entre usuarios activos; `new_pin` que no es de 4 dígitos |
-| 422 | `idle_timeout_minutes` fuera de 1 a 480 |
+| 422 | `idle_timeout_minutes` que no es 0 ni está entre 1 y 480 |
 
 #### POST `/api/auth/me/avatar`
 **Request**: `multipart/form-data` con `file` (JPG, PNG o WEBP, máx. 1 MB) y `current_pin`. Mismas reglas que `POST /api/users/{user_id}/avatar`.

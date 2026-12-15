@@ -23,6 +23,8 @@ def test_session_idle_lock_unlock_and_expiry() -> None:
 
     assert not session.is_locked(start + timedelta(minutes=19), idle_timeout_minutes=20)
     assert session.is_locked(start + timedelta(minutes=20), idle_timeout_minutes=20)
+    # 0 = bloqueo por inactividad desactivado: solo bloquea el bloqueo explícito.
+    assert not session.is_locked(start + timedelta(hours=11), idle_timeout_minutes=0)
 
     session.lock(start + timedelta(minutes=20))
     session.lock(start + timedelta(minutes=25))

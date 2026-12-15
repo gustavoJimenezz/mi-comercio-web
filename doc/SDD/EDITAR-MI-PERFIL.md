@@ -19,8 +19,9 @@ Hoy solo un administrador, desde Administración › Usuarios, puede cambiar la 
 | Bloqueo por intentos | Los PIN incorrectos cuentan igual que en el login: 5 fallos seguidos bloquean al usuario 5 minutos | 429 |
 | PIN incorrecto ≠ 401 | Se responde 403: el cliente trata todo 401 como sesión caída y cerraría la sesión | — |
 | Campos editables | Avatar, nombre, `idle_timeout_minutes` y PIN. Nunca el rol ni el estado | — |
-| Validaciones | Las mismas del ABM de usuarios: nombre de 1 a 100 caracteres y sin repetir entre activos, PIN de 4 dígitos, minutos de 1 a 480, imagen JPG/PNG/WEBP de hasta 1 MB | 400 / 422 |
+| Validaciones | Las mismas del ABM de usuarios: nombre de 1 a 100 caracteres y sin repetir entre activos, PIN de 4 dígitos, minutos de 1 a 480 (o 0, ver abajo), imagen JPG/PNG/WEBP de hasta 1 MB | 400 / 422 |
 | Cambio de PIN | Los campos están ocultos detrás del enlace «¿Desea cambiar su PIN?»; al abrirlos se pide el PIN nuevo dos veces (en el cliente). «No cambiar el PIN» los vuelve a ocultar | — |
+| Desactivar el bloqueo | La casilla «Bloquear la pantalla por inactividad» destildada guarda `idle_timeout_minutes = 0`: ni el cliente ni el servidor bloquean por inactividad; solo «Bloquear pantalla» del menú. Solo desde el perfil propio | 422 |
 | Efecto inmediato | El header, la pantalla de bloqueo y el temporizador de inactividad usan los valores nuevos sin recargar | — |
 | Permiso | Sesión vigente y desbloqueada (cualquier rol) | 401 / 423 |
 

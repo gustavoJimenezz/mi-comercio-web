@@ -17,6 +17,7 @@ import bcrypt
 from backend_trade_manager.application.use_cases.errors import ConflictError, NotFoundError
 from backend_trade_manager.domain.models.user import (
     DEFAULT_IDLE_TIMEOUT_MINUTES,
+    IDLE_TIMEOUT_DISABLED,
     User,
     UserRole,
 )
@@ -69,6 +70,9 @@ def _hash_pin(pin: str) -> str:
 def _validate_idle_timeout(minutes: int) -> int:
     """Valida los minutos de inactividad antes del bloqueo de pantalla.
 
+    ``IDLE_TIMEOUT_DISABLED`` (0) es válido: desactiva el bloqueo. Quién puede
+    elegirlo lo decide el esquema de cada endpoint (solo el perfil propio).
+
     Args:
         minutes: Minutos ingresados.
 
@@ -76,12 +80,14 @@ def _validate_idle_timeout(minutes: int) -> int:
         Los mismos minutos.
 
     Raises:
-        ValueError: Si están fuera del rango permitido.
+        ValueError: Si no son 0 ni están en el rango permitido.
     """
-    if not MIN_IDLE_TIMEOUT_MINUTES <= minutes <= MAX_IDLE_TIMEOUT_MINUTES:
+    if minutes != IDLE_TIMEOUT_DISABLED and not (
+        MIN_IDLE_TIMEOUT_MINUTES <= minutes <= MAX_IDLE_TIMEOUT_MINUTES
+    ):
         raise ValueError(
             "El bloqueo de pantalla debe ser de "
-            f"{MIN_IDLE_TIMEOUT_MINUTES} a {MAX_IDLE_TIMEOUT_MINUTES} minutos."
+            f"{MIN_IDLE_TIMEOUT_MINUTES} a {MAX_IDLE_TIMEOUT_MINUTES} minutos, o 0 para desactivarlo."
         )
     return minutes
 

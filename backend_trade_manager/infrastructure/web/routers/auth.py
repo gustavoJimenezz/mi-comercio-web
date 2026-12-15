@@ -48,10 +48,7 @@ from backend_trade_manager.application.use_cases.manage_user_avatar import (
     AVATAR_MEDIA_TYPES,
     MAX_AVATAR_BYTES,
 )
-from backend_trade_manager.application.use_cases.manage_users import (
-    MAX_IDLE_TIMEOUT_MINUTES,
-    MIN_IDLE_TIMEOUT_MINUTES,
-)
+from backend_trade_manager.application.use_cases.manage_users import MAX_IDLE_TIMEOUT_MINUTES
 from backend_trade_manager.application.use_cases.user_session import (
     EndSession,
     LockSession,
@@ -60,7 +57,7 @@ from backend_trade_manager.application.use_cases.user_session import (
     UnlockSession,
 )
 from backend_trade_manager.domain.models.device import Device
-from backend_trade_manager.domain.models.user import User
+from backend_trade_manager.domain.models.user import IDLE_TIMEOUT_DISABLED, User
 from backend_trade_manager.infrastructure.persistence.mariadb_auth_repository import (
     MariadbDeviceRepository,
     MariadbUserSessionRepository,
@@ -129,8 +126,9 @@ class UpdateProfileRequest(BaseModel):
     # PIN actual: se verifica en cada guardado. El resto es opcional.
     current_pin: str = Field(min_length=1, max_length=32)
     name: Optional[str] = Field(default=None, max_length=200)
+    # 0 desactiva el bloqueo por inactividad (solo desde el perfil propio).
     idle_timeout_minutes: Optional[int] = Field(
-        default=None, ge=MIN_IDLE_TIMEOUT_MINUTES, le=MAX_IDLE_TIMEOUT_MINUTES
+        default=None, ge=IDLE_TIMEOUT_DISABLED, le=MAX_IDLE_TIMEOUT_MINUTES
     )
     new_pin: Optional[str] = Field(default=None, max_length=32)
     remove_avatar: bool = False

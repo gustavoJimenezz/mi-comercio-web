@@ -9,6 +9,8 @@ from typing import Optional
 
 #: Minutos de inactividad tras los que se bloquea la pantalla, si el usuario no define otro.
 DEFAULT_IDLE_TIMEOUT_MINUTES = 20
+#: Valor de ``idle_timeout_minutes`` que desactiva el bloqueo por inactividad.
+IDLE_TIMEOUT_DISABLED = 0
 #: Intentos de PIN fallidos consecutivos que bloquean al usuario.
 MAX_FAILED_PIN_ATTEMPTS = 5
 #: Duración del bloqueo por intentos fallidos.
@@ -37,7 +39,8 @@ class User:
         pin_hash: Hash bcrypt del PIN numérico. Nunca almacenar en texto plano.
         is_active: Si es False, el usuario no puede iniciar sesión.
         idle_timeout_minutes: Minutos sin actividad tras los que se bloquea
-            su pantalla (configurable por usuario).
+            su pantalla (configurable por usuario; ``IDLE_TIMEOUT_DISABLED``
+            = nunca se bloquea por inactividad).
         failed_pin_attempts: Intentos de PIN fallidos consecutivos.
         pin_locked_until: Hasta cuándo rechaza cualquier PIN por exceso de
             intentos (None = no bloqueado).

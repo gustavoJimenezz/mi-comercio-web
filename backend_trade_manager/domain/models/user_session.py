@@ -79,13 +79,16 @@ class UserSession:
 
         Args:
             now: Momento de referencia.
-            idle_timeout_minutes: Minutos de inactividad permitidos al usuario.
+            idle_timeout_minutes: Minutos de inactividad permitidos al usuario
+                (0 o menos = sin bloqueo por inactividad).
 
         Returns:
             True si fue bloqueada o si pasó el tiempo de inactividad.
         """
         if self.locked_at is not None:
             return True
+        if idle_timeout_minutes <= 0:
+            return False
         return now - self.last_activity_at >= timedelta(minutes=idle_timeout_minutes)
 
     def lock(self, now: datetime) -> None:
