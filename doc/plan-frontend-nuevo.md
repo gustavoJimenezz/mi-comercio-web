@@ -91,6 +91,7 @@ Tomada de `frontend-backup/src/index.css`. Se define con variables CSS en `:root
 | Admin › Stock bajo | `/api/products/low-stock` |
 | Admin › Movimientos de stock por variante | `/api/variants/{id}/stock-movements` |
 | Admin › Ganancia por día (rango de fechas, total del período) | `/api/reports/profit` |
+| Admin › Usuarios ✅ (`features/users/`: alta, edición de nombre/rol/PIN/bloqueo de pantalla, baja lógica con confirmación y reactivación desde «Mostrar inactivos») | `/api/users` |
 | Admin › Equipos autorizados ✅ (`features/auth/components/DevicesView.tsx`, con vencimiento) | `/api/devices` |
 | Autorización de supervisor ✅ (`SupervisorFields` + `useSupervisorForm`, en anular venta; pendiente en egresos de caja cuando exista su formulario) | campo `supervisor` del body |
 

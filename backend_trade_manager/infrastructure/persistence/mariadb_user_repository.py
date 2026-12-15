@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import Iterable, Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend_trade_manager.domain.models.user import User
+from backend_trade_manager.domain.models.user import User, UserRole
 
 
 class MariadbUserRepository:
@@ -39,6 +39,33 @@ class MariadbUserRepository:
         """
         stmt = select(User).where(User.is_active.is_(True)).order_by(User.name)
         return list(self._session.scalars(stmt).all())
+
+    def list_all(self, include_inactive: bool = False) -> list[User]:
+        """Retorna los usuarios ordenados por nombre.
+
+        Args:
+            include_inactive: Si es True, incluye los dados de baja.
+
+        Returns:
+            Lista de usuarios.
+        """
+        stmt = select(User).order_by(User.name)
+        if not include_inactive:
+            stmt = stmt.where(User.is_active.is_(True))
+        return list(self._session.scalars(stmt).all())
+
+    def count_active_admins(self) -> int:
+        """Cuenta los usuarios activos con rol ADMIN.
+
+        Returns:
+            Cantidad de administradores activos.
+        """
+        stmt = (
+            select(func.count())
+            .select_from(User)
+            .where(User.is_active.is_(True), User.role == UserRole.ADMIN)
+        )
+        return int(self._session.scalar(stmt) or 0)
 
     def get_names(self, user_ids: Iterable[Optional[int]]) -> dict[int, str]:
         """Resuelve nombres de usuarios (activos o no) en una sola query.

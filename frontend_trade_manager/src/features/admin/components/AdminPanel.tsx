@@ -10,6 +10,7 @@ import { CategoriesView, InventoryView } from '../../catalog'
 import { ImportView } from '../../import'
 import { SalesHistoryView } from '../../sales'
 import { RestockView } from '../../stock'
+import { UsersView } from '../../users'
 import './AdminPanel.css'
 
 /** Secciones disponibles del panel de administrador. */
@@ -20,6 +21,7 @@ type AdminSection =
   | 'import'
   | 'cash_history'
   | 'sales_history'
+  | 'users'
   | 'devices'
 
 interface NavItem {
@@ -34,6 +36,7 @@ const NAV_ITEMS: NavItem[] = [
   { key: 'import', label: 'Importar lista' },
   { key: 'cash_history', label: 'Historial de caja' },
   { key: 'sales_history', label: 'Historial de ventas' },
+  { key: 'users', label: 'Usuarios' },
   { key: 'devices', label: 'Equipos autorizados' },
 ]
 
@@ -63,6 +66,7 @@ export function AdminPanel() {
         {section === 'import' && <ImportView />}
         {section === 'cash_history' && <CashHistoryView />}
         {section === 'sales_history' && <SalesHistoryView />}
+        {section === 'users' && <UsersView />}
         {section === 'devices' && <DevicesView />}
       </section>
     </div>

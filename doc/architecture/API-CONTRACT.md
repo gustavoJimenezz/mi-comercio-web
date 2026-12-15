@@ -760,7 +760,10 @@ Un medio deshabilitado no se puede usar en ventas nuevas (422), pero sigue apare
 | Método | Ruta | Auth | Descripción |
 |--------|------|------|-------------|
 | POST | `/api/sales/{sale_id}/cancel` | auth (+ supervisor si no es admin) | Anula una venta |
-| GET | `/api/users` | admin | Lista los usuarios activos |
+| GET | `/api/users` | admin | Lista los usuarios (activos, o todos) |
+| POST | `/api/users` | admin | Alta de usuario |
+| PUT | `/api/users/{user_id}` | admin | Edita nombre, rol, PIN, bloqueo de pantalla o estado |
+| DELETE | `/api/users/{user_id}` | admin | Baja lógica de un usuario |
 | GET | `/api/devices` | admin | Lista los equipos autorizados |
 | DELETE | `/api/devices/{device_id}` | admin | Revoca un equipo y cierra sus sesiones |
 
@@ -785,10 +788,51 @@ Un admin puede enviar `{}`.
 | 409 | La venta ya estaba anulada, o pertenece a una caja cerrada (o no hay caja abierta) |
 
 ### GET `/api/users`
-**200**
+**Query**: `include_inactive` (bool, `false` por defecto): si es `true`, incluye los dados de baja.
+
+**200**: ordenados por nombre.
 ```json
-[ { "id": 1, "name": "Administrador", "role": "admin", "is_active": true } ]
+[ { "id": 1, "name": "Administrador", "role": "admin", "is_active": true, "idle_timeout_minutes": 20 } ]
 ```
+- `role`: `admin` o `operator` (empleado). El hash del PIN nunca se devuelve.
+
+### POST `/api/users`
+```json
+{ "name": "Ana", "role": "operator", "pin": "4821", "idle_timeout_minutes": 20 }
+```
+- `idle_timeout_minutes` es opcional (20 por defecto), entero de 1 a 480.
+
+**201**: mismo formato que un ítem de `GET /api/users`, con `is_active: true`.
+
+| Código | Cuándo |
+|--------|--------|
+| 400 | Nombre vacío o de más de 100 caracteres, nombre repetido entre usuarios activos (sin distinguir mayúsculas), PIN que no es de exactamente 4 dígitos |
+| 422 | `role` inválido o `idle_timeout_minutes` fuera de rango |
+
+### PUT `/api/users/{user_id}`
+Todos los campos son opcionales; los que no se envían no cambian.
+```json
+{ "name": "Ana López", "role": "admin", "pin": "1357", "idle_timeout_minutes": 30, "is_active": true }
+```
+- Cambiar el `pin` limpia el bloqueo por intentos fallidos del usuario.
+- `is_active: true` reactiva a un usuario dado de baja (vuelve a validar que el nombre no esté repetido); `false` equivale al `DELETE`.
+
+**200**: el usuario actualizado.
+
+| Código | Cuándo |
+|--------|--------|
+| 400 | Mismas validaciones que el alta |
+| 404 | El usuario no existe |
+| 409 | Quitaría el rol `admin` o daría de baja al propio usuario de la sesión, o al último administrador activo |
+| 422 | `role` inválido o `idle_timeout_minutes` fuera de rango |
+
+### DELETE `/api/users/{user_id}`
+**204**: baja lógica (`is_active = false`). Sus sesiones dejan de valer en el próximo request y deja de aparecer en `GET /api/auth/users`. El historial conserva su nombre.
+
+| Código | Cuándo |
+|--------|--------|
+| 404 | El usuario no existe |
+| 409 | Es el propio usuario de la sesión o el último administrador activo |
 
 ### GET `/api/devices`
 Equipos vigentes (sin revocar ni vencer), el usado más recientemente primero.

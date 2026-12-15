@@ -16,13 +16,14 @@ Endpoints:
     POST   /api/categories | PUT/DELETE /{id}         — ABM de categorías (baja lógica)
     POST   /api/payment-methods | PUT /{id}           — ABM de medios de pago
     POST   /api/sales/{id}/cancel                     — anular venta (operador: con supervisor)
-    GET    /api/users                                 — usuarios activos
+    GET    /api/users                                 — usuarios (activos o todos)
+    POST   /api/users | PUT/DELETE /{id}              — ABM de usuarios (baja lógica)
     GET    /api/devices | DELETE /{id}                — equipos autorizados y revocación
 """
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Literal, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -37,6 +38,13 @@ from backend_trade_manager.application.use_cases.authorize_device import (
 )
 from backend_trade_manager.application.use_cases.cancel_sale import CancelSale
 from backend_trade_manager.application.use_cases.errors import ConflictError, NotFoundError
+from backend_trade_manager.application.use_cases.manage_users import (
+    MAX_IDLE_TIMEOUT_MINUTES,
+    MIN_IDLE_TIMEOUT_MINUTES,
+    CreateUser,
+    DeactivateUser,
+    UpdateUser,
+)
 from backend_trade_manager.application.use_cases.manage_catalog import (
     AddVariant,
     CreateProduct,
@@ -46,6 +54,7 @@ from backend_trade_manager.application.use_cases.manage_catalog import (
 from backend_trade_manager.domain.models.category import Category
 from backend_trade_manager.domain.models.payment_method import PaymentMethod
 from backend_trade_manager.domain.models.product import DEFAULT_VARIANT_LABEL, Product
+from backend_trade_manager.domain.models.user import DEFAULT_IDLE_TIMEOUT_MINUTES, User, UserRole
 from backend_trade_manager.domain.models.unit import DEFAULT_UNIT, allows_fraction, normalize_unit, to_quantity
 from backend_trade_manager.domain.ports.category_repository import CategoryRepository
 from backend_trade_manager.domain.ports.payment_method_repository import PaymentMethodRepository
@@ -189,6 +198,29 @@ class UserResponse(BaseModel):
     name: str
     role: str
     is_active: bool
+    idle_timeout_minutes: int
+
+
+class UserCreateRequest(BaseModel):
+    name: str = Field(max_length=200)
+    role: Literal["admin", "operator"]
+    pin: str = Field(max_length=32)
+    idle_timeout_minutes: int = Field(
+        default=DEFAULT_IDLE_TIMEOUT_MINUTES,
+        ge=MIN_IDLE_TIMEOUT_MINUTES,
+        le=MAX_IDLE_TIMEOUT_MINUTES,
+    )
+
+
+class UserUpdateRequest(BaseModel):
+    # Todos opcionales: los que no se envían no cambian.
+    name: Optional[str] = Field(default=None, max_length=200)
+    role: Optional[Literal["admin", "operator"]] = None
+    pin: Optional[str] = Field(default=None, max_length=32)
+    idle_timeout_minutes: Optional[int] = Field(
+        default=None, ge=MIN_IDLE_TIMEOUT_MINUTES, le=MAX_IDLE_TIMEOUT_MINUTES
+    )
+    is_active: Optional[bool] = None
 
 
 class CancelSaleRequest(BaseModel):
@@ -715,16 +747,95 @@ def cancel_sale(
 # Usuarios
 # ---------------------------------------------------------------------------
 
+def _user_response(u: User) -> UserResponse:
+    """Serializa un usuario (nunca incluye el hash del PIN)."""
+    return UserResponse(
+        id=u.id,
+        name=u.name,
+        role=u.role.value,
+        is_active=u.is_active,
+        idle_timeout_minutes=u.idle_timeout_minutes,
+    )
+
+
 @router.get("/users", response_model=list[UserResponse])
 def list_users(
+    include_inactive: bool = Query(default=False),
     user_repo: MariadbUserRepository = Depends(get_user_repo),
     _auth: dict = Depends(require_admin),
 ):
-    """Lista los usuarios activos (solo ADMIN)."""
-    return [
-        UserResponse(id=u.id, name=u.name, role=u.role.value, is_active=u.is_active)
-        for u in user_repo.get_all_active()
-    ]
+    """Lista los usuarios ordenados por nombre; por defecto solo activos (solo ADMIN)."""
+    return [_user_response(u) for u in user_repo.list_all(include_inactive=include_inactive)]
+
+
+@router.post("/users", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+def create_user(
+    body: UserCreateRequest,
+    session: Session = Depends(get_session),
+    user_repo: MariadbUserRepository = Depends(get_user_repo),
+    _auth: dict = Depends(require_admin),
+):
+    """Da de alta un usuario (solo ADMIN).
+
+    Raises:
+        HTTPException 400: Nombre vacío o repetido, PIN que no es de 4 dígitos.
+    """
+    try:
+        user = CreateUser(user_repo).execute(
+            body.name, UserRole(body.role), body.pin, body.idle_timeout_minutes
+        )
+    except ValueError as exc:
+        raise _bad_request(session, exc) from exc
+    return _user_response(user)
+
+
+@router.put("/users/{user_id}", response_model=UserResponse)
+def update_user(
+    user_id: int,
+    body: UserUpdateRequest,
+    session: Session = Depends(get_session),
+    user_repo: MariadbUserRepository = Depends(get_user_repo),
+    auth: dict = Depends(require_admin),
+):
+    """Edita nombre, rol, PIN, bloqueo de pantalla o estado de un usuario (solo ADMIN).
+
+    Raises:
+        HTTPException 400: Datos inválidos o nombre repetido.
+        HTTPException 404: El usuario no existe.
+        HTTPException 409: Dejaría sin admin al propio usuario o al último admin activo.
+    """
+    try:
+        user = UpdateUser(user_repo).execute(
+            user_id,
+            auth["user_id"],
+            name=body.name,
+            role=UserRole(body.role) if body.role is not None else None,
+            pin=body.pin,
+            idle_timeout_minutes=body.idle_timeout_minutes,
+            is_active=body.is_active,
+        )
+    except (ValueError, NotFoundError) as exc:
+        raise _bad_request(session, exc) from exc
+    return _user_response(user)
+
+
+@router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_user(
+    user_id: int,
+    session: Session = Depends(get_session),
+    user_repo: MariadbUserRepository = Depends(get_user_repo),
+    auth: dict = Depends(require_admin),
+):
+    """Baja lógica de un usuario (solo ADMIN): sus sesiones dejan de valer.
+
+    Raises:
+        HTTPException 404: El usuario no existe.
+        HTTPException 409: Es el propio usuario o el último admin activo.
+    """
+    try:
+        DeactivateUser(user_repo).execute(user_id, auth["user_id"])
+    except (ValueError, NotFoundError) as exc:
+        raise _bad_request(session, exc) from exc
 
 
 # ---------------------------------------------------------------------------

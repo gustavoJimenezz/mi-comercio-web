@@ -29,6 +29,25 @@ class UserRepository(Protocol):
         """
         ...
 
+    def list_all(self, include_inactive: bool = False) -> list[User]:
+        """Retorna los usuarios ordenados por nombre.
+
+        Args:
+            include_inactive: Si es True, incluye los dados de baja.
+
+        Returns:
+            Lista de usuarios.
+        """
+        ...
+
+    def count_active_admins(self) -> int:
+        """Cuenta los usuarios activos con rol ADMIN.
+
+        Returns:
+            Cantidad de administradores activos.
+        """
+        ...
+
     def get_names(self, user_ids: Iterable[Optional[int]]) -> dict[int, str]:
         """Resuelve nombres de usuarios, activos o dados de baja.
 
