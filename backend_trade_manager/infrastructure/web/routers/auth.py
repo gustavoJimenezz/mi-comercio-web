@@ -11,6 +11,9 @@ Capa 2 — operador (PIN, solo en equipos autorizados):
     POST /api/auth/login            — inicia sesión con user_id + PIN
     POST /api/auth/logout           — cierra la sesión
     GET  /api/auth/me               — sesión activa (401 sin sesión; indica si está bloqueada)
+    PUT  /api/auth/me               — edita el perfil propio (pide el PIN actual)
+    POST /api/auth/me/verify-pin    — verifica el PIN actual (puerta del panel de perfil)
+    POST /api/auth/me/avatar        — sube la foto propia (pide el PIN actual)
     POST /api/auth/lock             — bloquea la pantalla
     POST /api/auth/unlock           — desbloquea con el PIN del usuario de la sesión
 """
@@ -22,19 +25,33 @@ from typing import Optional
 from urllib.parse import quote
 
 from authlib.integrations.base_client.errors import OAuthError
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from backend_trade_manager.application.use_cases.authenticate_user import (
     AuthenticationError,
+    PinLockedError,
     VerifyUserPin,
 )
 from backend_trade_manager.application.use_cases.authorize_device import (
     AccountNotAllowedError,
     AuthorizeDevice,
 )
-from backend_trade_manager.application.use_cases.manage_user_avatar import AVATAR_MEDIA_TYPES
+from backend_trade_manager.application.use_cases.manage_own_profile import (
+    SetOwnAvatar,
+    UpdateOwnProfile,
+    VerifyOwnPin,
+)
+from backend_trade_manager.application.use_cases.manage_user_avatar import (
+    AVATAR_MEDIA_TYPES,
+    MAX_AVATAR_BYTES,
+)
+from backend_trade_manager.application.use_cases.manage_users import (
+    MAX_IDLE_TIMEOUT_MINUTES,
+    MIN_IDLE_TIMEOUT_MINUTES,
+)
 from backend_trade_manager.application.use_cases.user_session import (
     EndSession,
     LockSession,
@@ -60,11 +77,13 @@ from backend_trade_manager.infrastructure.web.dependencies import (
     get_avatar_storage,
     get_current_device,
     get_device_repo,
+    get_session,
     get_session_context,
     get_store_settings_repo,
     get_user_repo,
     get_user_session_repo,
     pin_error_to_http,
+    require_auth,
     require_device,
 )
 from backend_trade_manager.infrastructure.web.schemas import user_avatar_url
@@ -100,6 +119,21 @@ class LoginRequest(BaseModel):
 
 class UnlockRequest(BaseModel):
     pin: str = Field(min_length=1, max_length=32)
+
+
+class VerifyPinRequest(BaseModel):
+    pin: str = Field(min_length=1, max_length=32)
+
+
+class UpdateProfileRequest(BaseModel):
+    # PIN actual: se verifica en cada guardado. El resto es opcional.
+    current_pin: str = Field(min_length=1, max_length=32)
+    name: Optional[str] = Field(default=None, max_length=200)
+    idle_timeout_minutes: Optional[int] = Field(
+        default=None, ge=MIN_IDLE_TIMEOUT_MINUTES, le=MAX_IDLE_TIMEOUT_MINUTES
+    )
+    new_pin: Optional[str] = Field(default=None, max_length=32)
+    remove_avatar: bool = False
 
 
 class UserListItem(BaseModel):
@@ -325,6 +359,107 @@ def me(context: SessionContext = Depends(get_session_context)):
         HTTPException 401: Sin sesión vigente en este equipo.
     """
     return MeResponse(**_session_user(context.user).model_dump(), locked=context.locked)
+
+
+# ---------------------------------------------------------------------------
+# Perfil propio (pide el PIN actual)
+# ---------------------------------------------------------------------------
+
+def _profile_error(session: Session, exc: Exception) -> HTTPException:
+    """Hace rollback y traduce los errores de la edición del perfil.
+
+    Un PIN incorrecto es 403 y no 401: el cliente trata todo 401 como sesión
+    caída y la cerraría.
+
+    Args:
+        session: Sesión SQLAlchemy del request.
+        exc: Error del caso de uso.
+
+    Returns:
+        HTTPException 429 (bloqueado por intentos), 403 (PIN incorrecto) o 400
+        (datos inválidos).
+    """
+    session.rollback()
+    if isinstance(exc, PinLockedError):
+        return HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
+    if isinstance(exc, AuthenticationError):
+        return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="PIN incorrecto.")
+    return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@router.post("/me/verify-pin", status_code=status.HTTP_204_NO_CONTENT)
+def verify_own_pin(
+    body: VerifyPinRequest,
+    session: Session = Depends(get_session),
+    user_repo: MariadbUserRepository = Depends(get_user_repo),
+    auth: dict = Depends(require_auth),
+):
+    """Verifica el PIN del usuario de la sesión antes de abrir su perfil.
+
+    Raises:
+        HTTPException 403: PIN incorrecto.
+        HTTPException 429: Usuario bloqueado por intentos fallidos.
+    """
+    try:
+        VerifyOwnPin(VerifyUserPin(user_repo)).execute(auth["user_id"], body.pin)
+    except AuthenticationError as exc:
+        raise _profile_error(session, exc) from exc
+
+
+@router.put("/me", response_model=SessionUserResponse)
+def update_own_profile(
+    body: UpdateProfileRequest,
+    session: Session = Depends(get_session),
+    user_repo: MariadbUserRepository = Depends(get_user_repo),
+    storage: LocalAvatarStorage = Depends(get_avatar_storage),
+    auth: dict = Depends(require_auth),
+):
+    """Edita nombre, bloqueo de pantalla y PIN propios, o quita la foto.
+
+    Raises:
+        HTTPException 400: Nombre vacío o repetido, PIN nuevo que no es de 4 dígitos.
+        HTTPException 403: PIN actual incorrecto.
+        HTTPException 429: Usuario bloqueado por intentos fallidos.
+    """
+    try:
+        user = UpdateOwnProfile(user_repo, VerifyUserPin(user_repo), storage).execute(
+            auth["user_id"],
+            body.current_pin,
+            name=body.name,
+            idle_timeout_minutes=body.idle_timeout_minutes,
+            new_pin=body.new_pin,
+            remove_avatar=body.remove_avatar,
+        )
+    except (AuthenticationError, ValueError) as exc:
+        raise _profile_error(session, exc) from exc
+    return _session_user(user)
+
+
+@router.post("/me/avatar", response_model=SessionUserResponse)
+def upload_own_avatar(
+    file: UploadFile = File(...),
+    current_pin: str = Form(..., min_length=1, max_length=32),
+    session: Session = Depends(get_session),
+    user_repo: MariadbUserRepository = Depends(get_user_repo),
+    storage: LocalAvatarStorage = Depends(get_avatar_storage),
+    auth: dict = Depends(require_auth),
+):
+    """Sube o reemplaza la foto del usuario de la sesión.
+
+    Raises:
+        HTTPException 400: Archivo vacío, de más de 1 MB o que no es JPG/PNG/WEBP.
+        HTTPException 403: PIN actual incorrecto.
+        HTTPException 429: Usuario bloqueado por intentos fallidos.
+    """
+    # Se lee un byte de más para detectar el exceso sin cargar archivos enormes.
+    content = file.file.read(MAX_AVATAR_BYTES + 1)
+    try:
+        user = SetOwnAvatar(user_repo, VerifyUserPin(user_repo), storage).execute(
+            auth["user_id"], current_pin, content
+        )
+    except (AuthenticationError, ValueError) as exc:
+        raise _profile_error(session, exc) from exc
+    return _session_user(user)
 
 
 @router.post("/lock", status_code=status.HTTP_204_NO_CONTENT)

@@ -15,6 +15,7 @@ interface AppLayoutProps {
   view: AppView
   onOpenAdmin: () => void
   onOpenSales: () => void
+  onOpenProfile: () => void
   onLock: () => void
   onLogout: () => void
   children: ReactNode

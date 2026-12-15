@@ -10,7 +10,7 @@ import { Avatar } from '../../../shared/components/Avatar'
 import { Modal } from '../../../shared/components/Modal'
 import type { UserRole } from '../../auth'
 import { errorMessage } from '../hooks/useUsers'
-import { AVATAR_ACCEPT, resizeAvatar } from '../lib/resizeAvatar'
+import { AVATAR_ACCEPT, resizeAvatar } from '../../../shared/lib/resizeAvatar'
 import type { CreateUserRequest, UpdateUserRequest, UserAdmin } from '../types'
 
 const DEFAULT_IDLE_MINUTES = 20

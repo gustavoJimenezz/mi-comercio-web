@@ -1,6 +1,6 @@
 /**
  * Header fijo: marca (nombre del comercio desde `VITE_COMPANY_NAME`), estado de caja, cajero, hora y fecha locales, y menú de configuración
- * (Administración / Volver a ventas según la vista activa, Bloquear pantalla y Salir).
+ * (Administración / Volver a ventas según la vista activa, Editar mi perfil, Bloquear pantalla y Salir).
  * El estado de caja se lee del store del feature `cash`.
  */
 
@@ -19,6 +19,8 @@ interface AppHeaderProps {
   onOpenAdmin: () => void
   /** Vuelve al panel de venta. */
   onOpenSales: () => void
+  /** Abre «Editar mi perfil» (pide el PIN actual antes de mostrar el formulario). */
+  onOpenProfile: () => void
   /** Bloquea la pantalla (la sesión sigue abierta; se desbloquea con el PIN). */
   onLock: () => void
   onLogout: () => void
@@ -36,7 +38,7 @@ function cashLabel(cash: CashStateResponse | null): string {
   return time ? `Caja abierta · desde ${time}` : 'Caja abierta'
 }
 
-export function AppHeader({ user, view, onOpenAdmin, onOpenSales, onLock, onLogout }: AppHeaderProps) {
+export function AppHeader({ user, view, onOpenAdmin, onOpenSales, onOpenProfile, onLock, onLogout }: AppHeaderProps) {
   const now = useClock()
   const cash = useCashStore((s) => s.state)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -109,6 +111,9 @@ export function AppHeader({ user, view, onOpenAdmin, onOpenSales, onLock, onLogo
                   Administración
                 </button>
               )}
+              <button type="button" role="menuitem" className="app-menu-item" onClick={select(onOpenProfile)}>
+                Editar mi perfil
+              </button>
               <button type="button" role="menuitem" className="app-menu-item" onClick={select(onLock)}>
                 Bloquear pantalla
               </button>

@@ -1,0 +1,26 @@
+/* Editar mi perfil: puerta de PIN y formulario. */
+.profile-form { display: flex; flex-direction: column; gap: 12px; }
+.profile-text { margin: 0; color: var(--text-secondary); font-size: 13px; }
+.profile-pin { font-size: 24px; letter-spacing: 10px; text-align: center; }
+.profile-row { display: flex; gap: 12px; }
+.profile-row .form-group { flex: 1; }
+.profile-hint { margin: -4px 0 0; font-size: 12px; color: var(--text-secondary); }
+/* Botón con aspecto de enlace (mostrar / ocultar el cambio de PIN). */
+.profile-link {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.profile-link:hover { text-decoration: underline; }
+.profile-link:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; border-radius: 2px; }
+.profile-idle { width: 120px; }
+.profile-avatar-field { display: flex; align-items: center; gap: 16px; }
+.profile-avatar-controls { display: flex; flex-direction: column; gap: 8px; }
+.profile-avatar-buttons { display: flex; gap: 8px; }
+.profile-avatar-controls .profile-hint { margin: 0; }
+.profile-actions { display: flex; justify-content: flex-end; gap: 8px; }

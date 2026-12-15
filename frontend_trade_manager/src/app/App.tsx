@@ -6,6 +6,7 @@
  * administración, al que se entra directo desde el menú del header con la sesión actual: sus
  * secciones se filtran por rol. Un operador puede pasar a administrador desde el panel validando
  * un usuario admin + PIN (la sesión pasa a ese admin).
+ * Desde el menú del header, «Editar mi perfil» abre el perfil propio (pide el PIN actual).
  * Tras `idle_timeout_minutes` sin actividad la pantalla se bloquea; la app sigue montada debajo
  * del bloqueo para no perder la venta en curso.
  */
@@ -14,6 +15,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { AdminPanel } from '../features/admin'
 import { AdminAccessModal, DeviceLoginView, LockScreen, LoginView, useSession } from '../features/auth'
 import { CashGate, useCashStore } from '../features/cash'
+import { ProfileModal } from '../features/profile'
 import { SalesPanel } from '../features/sales'
 import { useIdleTimer } from '../shared/hooks/useIdleTimer'
 import { AppLayout, type AppView } from './layout/AppLayout'
@@ -23,6 +25,7 @@ export default function App() {
   const resetCash = useCashStore((s) => s.reset)
   const [view, setView] = useState<AppView>('sales')
   const [adminAccessOpen, setAdminAccessOpen] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
 
   useEffect(() => {
     void restore()
@@ -42,6 +45,7 @@ export default function App() {
   const handleLogout = useCallback(() => {
     setView('sales')
     setAdminAccessOpen(false)
+    setProfileOpen(false)
     void logout().then(resetCash)
   }, [logout, resetCash])
 
@@ -57,6 +61,7 @@ export default function App() {
       view={view}
       onOpenAdmin={() => setView('admin')}
       onOpenSales={() => setView('sales')}
+      onOpenProfile={() => setProfileOpen(true)}
       onLock={() => void lock()}
       onLogout={handleLogout}
     >
@@ -64,7 +69,7 @@ export default function App() {
         <AdminPanel isAdmin={user.user_role === 'admin'} onRequestAdmin={() => setAdminAccessOpen(true)} />
       ) : (
         <>
-          <SalesPanel shortcutsEnabled={!adminAccessOpen && !locked} />
+          <SalesPanel shortcutsEnabled={!adminAccessOpen && !profileOpen && !locked} />
           <CashGate />
         </>
       )}
@@ -74,6 +79,7 @@ export default function App() {
           onSuccess={() => setAdminAccessOpen(false)}
         />
       )}
+      {profileOpen && !locked && <ProfileModal onClose={() => setProfileOpen(false)} />}
       {locked && <LockScreen onSwitchUser={handleLogout} />}
     </AppLayout>
   )

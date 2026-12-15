@@ -117,6 +117,9 @@ Los errores de validación de esquema de Pydantic (un campo faltante o con tipo 
 | POST | `/api/auth/login` | device | Login con usuario + PIN |
 | POST | `/api/auth/logout` | público | Cierra la sesión del usuario (el equipo sigue autorizado) |
 | GET | `/api/auth/me` | sesión | Datos de la sesión, aunque esté bloqueada |
+| POST | `/api/auth/me/verify-pin` | auth | Verifica el PIN actual antes de abrir «Editar mi perfil» |
+| PUT | `/api/auth/me` | auth | Edita el perfil propio (nombre, bloqueo de pantalla, PIN, quitar foto) |
+| POST | `/api/auth/me/avatar` | auth | Sube o reemplaza la foto propia |
 | POST | `/api/auth/lock` | sesión | Bloquea la pantalla |
 | POST | `/api/auth/unlock` | sesión | Desbloquea con el PIN del usuario de la sesión |
 
@@ -184,6 +187,48 @@ Los errores de validación de esquema de Pydantic (un campo faltante o con tipo 
 - `locked: true` indica que la pantalla está bloqueada: el resto de los endpoints responde **423** hasta desbloquear.
 
 **401**: equipo no autorizado o sin sesión vigente.
+
+### Perfil propio
+Cualquier usuario (admin u operador) edita su propio perfil. El cliente pide el PIN actual al abrir el panel (`verify-pin`) y lo reenvía como `current_pin` en cada guardado; el servidor lo verifica siempre. Los PIN incorrectos cuentan para el bloqueo por intentos, como en el login. No se puede cambiar el rol ni el estado.
+
+Un PIN incorrecto responde **403**, no 401: un 401 significa sesión caída.
+
+| Código | Cuándo (los tres endpoints) |
+|--------|--------|
+| 403 | PIN actual incorrecto |
+| 423 | Pantalla bloqueada |
+| 429 | Usuario bloqueado por 5 PIN incorrectos seguidos (5 minutos) |
+
+#### POST `/api/auth/me/verify-pin`
+```json
+{ "pin": "1234" }
+```
+**204**: el PIN es correcto.
+
+#### PUT `/api/auth/me`
+Todo es opcional salvo `current_pin`; lo que no se envía no cambia.
+```json
+{ "current_pin": "1234", "name": "Ana López", "idle_timeout_minutes": 30, "new_pin": "1357", "remove_avatar": false }
+```
+- `new_pin`: 4 dígitos. Limpia el bloqueo por intentos.
+- `remove_avatar: true` quita la foto.
+
+**200**: mismo formato que el login, con los datos nuevos.
+
+| Código | Cuándo |
+|--------|--------|
+| 400 | Nombre vacío, de más de 100 caracteres o repetido entre usuarios activos; `new_pin` que no es de 4 dígitos |
+| 422 | `idle_timeout_minutes` fuera de 1 a 480 |
+
+#### POST `/api/auth/me/avatar`
+**Request**: `multipart/form-data` con `file` (JPG, PNG o WEBP, máx. 1 MB) y `current_pin`. Mismas reglas que `POST /api/users/{user_id}/avatar`.
+
+**200**: mismo formato que el login, con un `avatar_url` nuevo.
+
+| Código | Cuándo |
+|--------|--------|
+| 400 | Archivo vacío, de más de 1 MB o que no es JPG/PNG/WEBP |
+| 422 | Falta `file` o `current_pin` |
 
 ### POST `/api/auth/lock`
 **204**: bloquea la sesión. El servidor también la bloquea solo cuando pasan `idle_timeout_minutes` sin requests.
