@@ -13,7 +13,26 @@ from fastapi import HTTPException, status
 from pydantic import BaseModel, Field
 
 from backend_trade_manager.domain.models.product import ProductVariant
+from backend_trade_manager.domain.models.user import User
 from backend_trade_manager.domain.ports.product_repository import VariantView
+
+
+def user_avatar_url(user: User) -> Optional[str]:
+    """URL del avatar de un usuario, o None si no tiene.
+
+    Lleva el nombre del archivo como versión (``?v=``): cambia en cada subida,
+    así el navegador puede cachear la imagen sin mostrar una vieja.
+
+    Args:
+        user: Usuario con id asignado.
+
+    Returns:
+        ``/api/auth/users/{id}/avatar?v=<archivo>`` o None.
+    """
+    if not user.avatar_filename:
+        return None
+    version = user.avatar_filename.split(".", 1)[0]
+    return f"/api/auth/users/{user.id}/avatar?v={version}"
 
 
 def parse_decimal(value: Optional[str], field: str) -> Optional[Decimal]:

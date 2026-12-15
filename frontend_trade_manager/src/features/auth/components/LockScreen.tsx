@@ -5,6 +5,7 @@
  */
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Avatar } from '../../../shared/components/Avatar'
 import { ApiError } from '../../../shared/lib/httpClient'
 import { useSession } from '../hooks/useSession'
 import './LockScreen.css'
@@ -52,6 +53,11 @@ export function LockScreen({ onSwitchUser }: LockScreenProps) {
   return (
     <div className="lock-screen" role="dialog" aria-modal="true" aria-labelledby="lock-screen-title">
       <div className="card login-card lock-screen-card">
+        {user && (
+          <div className="login-selected-user">
+            <Avatar name={user.user_name} url={user.avatar_url} size="xl" />
+          </div>
+        )}
         <h2 id="lock-screen-title" className="lock-screen-title">Pantalla bloqueada</h2>
         <p className="lock-screen-user">
           Sesión de <strong>{user?.user_name ?? '—'}</strong>

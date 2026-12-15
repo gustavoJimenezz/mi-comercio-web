@@ -16,6 +16,8 @@ export interface UserListItem {
   id: number
   name: string
   role: UserRole
+  /** Ruta de la imagen del avatar (`null` = sin avatar). */
+  avatar_url: string | null
 }
 
 /** Body de `POST /api/auth/login`. */
@@ -31,6 +33,8 @@ export interface SessionUser {
   user_role: UserRole
   /** Minutos sin actividad tras los que se bloquea la pantalla. */
   idle_timeout_minutes: number
+  /** Ruta de la imagen del avatar (`null` = sin avatar). */
+  avatar_url: string | null
 }
 
 /** Respuesta de `GET /api/auth/me`: la sesión, aunque esté bloqueada. */

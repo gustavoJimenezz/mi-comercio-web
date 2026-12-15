@@ -75,3 +75,6 @@
   min-height: 0;
   overflow: hidden;
 }
+
+/* Badge del cajero con su avatar (el avatar ocupa el padding izquierdo). */
+.app-header-user { gap: 6px; padding-left: 3px; }

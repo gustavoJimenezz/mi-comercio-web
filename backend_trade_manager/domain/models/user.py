@@ -41,6 +41,8 @@ class User:
         failed_pin_attempts: Intentos de PIN fallidos consecutivos.
         pin_locked_until: Hasta cuándo rechaza cualquier PIN por exceso de
             intentos (None = no bloqueado).
+        avatar_filename: Archivo de su avatar en el almacenamiento de
+            imágenes (None = sin avatar).
         id: Identificador único asignado por la DB (None antes de persistir).
     """
 
@@ -51,6 +53,7 @@ class User:
     idle_timeout_minutes: int = DEFAULT_IDLE_TIMEOUT_MINUTES
     failed_pin_attempts: int = 0
     pin_locked_until: Optional[datetime] = None
+    avatar_filename: Optional[str] = None
     id: Optional[int] = None
 
     @property

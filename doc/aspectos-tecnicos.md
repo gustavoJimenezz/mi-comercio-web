@@ -72,6 +72,7 @@ erDiagram
         smallint idle_timeout_minutes "default 20"
         smallint failed_pin_attempts
         datetime pin_locked_until
+        string avatar_filename "nullable, archivo en AVATARS_DIR"
     }
     devices {
         int id PK
@@ -246,6 +247,7 @@ Autenticación en dos capas
 - Capa 2, operador: solo desde un equipo autorizado se ve la lista de usuarios y se ingresa con usuario + PIN de 4 dígitos (admins y empleados). Se crea una fila en user_sessions y el navegador recibe la cookie pos_session.
 - Las cookies solo llevan un token aleatorio; en la base se guarda su SHA-256. Cada request valida equipo y sesión contra la base, y el rol se lee siempre de users: revocar un equipo, cerrar una sesión o desactivar un usuario tiene efecto inmediato. La sesión vence a las 12 h.
 - ABM de usuarios (solo admin, `/api/users`): el nombre no se repite entre usuarios activos, el PIN es de 4 dígitos (solo se guarda el hash bcrypt) y cambiarlo limpia el bloqueo por intentos. La baja es lógica (users.is_active = 0). Siempre queda al menos un admin activo, y un admin no puede darse de baja ni quitarse el rol a sí mismo. Especificación en doc/SDD/ABM-DE-USUARIOS.md.
+- Avatar de usuario: la imagen vive en disco (`AVATARS_DIR`, por defecto `media/avatars`) y la base guarda solo su nombre (`users.avatar_filename`, UUID generado por el servidor). El navegador la recorta a 256×256 antes de subirla; el servidor acepta JPG/PNG/WEBP validando la firma del archivo (máx. 1 MB). Cada subida usa un nombre nuevo, así la URL cambia y se puede cachear como inmutable. `AVATARS_DIR` va en los backups junto con la base.
 - Bloqueo por intentos: 5 PIN incorrectos seguidos bloquean al usuario 5 minutos (users.failed_pin_attempts, users.pin_locked_until). Vale para login, desbloqueo y autorización de supervisor.
 - Bloqueo por inactividad: tras users.idle_timeout_minutes (20 por defecto, configurable por usuario) sin actividad la pantalla se bloquea (user_sessions.locked_at) y la API responde 423 hasta desbloquear con el PIN del mismo usuario. La venta en curso no se pierde.
 - Autorización de supervisor: anular una venta y registrar egresos de caja (EXPENSE, WITHDRAWAL, SUPPLIER_PAYMENT) requieren, si quien opera no es admin, el usuario y PIN de un admin en el mismo request. Queda registrado en sales.cancel_authorized_by_user_id y cash_movements.authorized_by_user_id.

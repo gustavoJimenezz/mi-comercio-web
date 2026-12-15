@@ -1,13 +1,16 @@
 /**
  * Alta y edición de un usuario (`POST /api/users`, `PUT /api/users/{id}`).
  * PIN de 4 dígitos con confirmación; al editar, vacío = no cambia (cambiarlo destraba el bloqueo
- * por intentos). Enter guarda, Esc cierra.
+ * por intentos). Foto opcional: se recorta en el navegador y se sube después de guardar los datos
+ * (`/api/users/{id}/avatar`), porque el alta necesita el id. Enter guarda, Esc cierra.
  */
 
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { Avatar } from '../../../shared/components/Avatar'
 import { Modal } from '../../../shared/components/Modal'
 import type { UserRole } from '../../auth'
 import { errorMessage } from '../hooks/useUsers'
+import { AVATAR_ACCEPT, resizeAvatar } from '../lib/resizeAvatar'
 import type { CreateUserRequest, UpdateUserRequest, UserAdmin } from '../types'
 
 const DEFAULT_IDLE_MINUTES = 20
@@ -20,11 +23,24 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   operator: 'Empleado',
 }
 
+/** Cambio de foto pendiente hasta guardar. */
+type AvatarChange =
+  | { kind: 'keep' }
+  | { kind: 'set'; image: Blob; previewUrl: string }
+  | { kind: 'remove' }
+
 interface UserFormModalProps {
   /** Usuario a editar; `null` para el alta. */
   user: UserAdmin | null
-  onCreate: (body: CreateUserRequest) => Promise<unknown>
-  onUpdate: (id: number, body: UpdateUserRequest) => Promise<unknown>
+  onCreate: (body: CreateUserRequest) => Promise<UserAdmin>
+  onUpdate: (id: number, body: UpdateUserRequest) => Promise<UserAdmin>
+  /** Sube (`image`) o quita (`null`) la foto. */
+  onAvatarChange: (id: number, image: Blob | null) => Promise<UserAdmin>
+  /**
+   * Se llama tras guardar, solo si hubo cambios. `avatarError` no está vacío si los datos se
+   * guardaron pero la foto no.
+   */
+  onSaved: (user: UserAdmin, isNew: boolean, avatarError: string) => void
   onClose: () => void
 }
 
@@ -47,7 +63,7 @@ function validate(name: string, pin: string, pinConfirm: string, idle: string, i
   return ''
 }
 
-export function UserFormModal({ user, onCreate, onUpdate, onClose }: UserFormModalProps) {
+export function UserFormModal({ user, onCreate, onUpdate, onAvatarChange, onSaved, onClose }: UserFormModalProps) {
   const isNew = user === null
   const [name, setName] = useState(user?.name ?? '')
   const [role, setRole] = useState<UserRole>(user?.role ?? 'operator')
@@ -56,10 +72,39 @@ export function UserFormModal({ user, onCreate, onUpdate, onClose }: UserFormMod
   const [idle, setIdle] = useState(String(user?.idle_timeout_minutes ?? DEFAULT_IDLE_MINUTES))
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [avatar, setAvatar] = useState<AvatarChange>({ kind: 'keep' })
+  const [processingImage, setProcessingImage] = useState(false)
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  // Libera la vista previa al reemplazarla o al cerrar el modal.
+  const previewUrl = avatar.kind === 'set' ? avatar.previewUrl : null
+  useEffect(() => {
+    if (!previewUrl) return
+    return () => URL.revokeObjectURL(previewUrl)
+  }, [previewUrl])
+
+  const shownAvatarUrl =
+    avatar.kind === 'set' ? avatar.previewUrl : avatar.kind === 'remove' ? null : (user?.avatar_url ?? null)
+
+  const pickImage = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = '' // permite volver a elegir el mismo archivo
+    if (!file) return
+    setError('')
+    setProcessingImage(true)
+    try {
+      const image = await resizeAvatar(file)
+      setAvatar({ kind: 'set', image, previewUrl: URL.createObjectURL(image) })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo leer la imagen.')
+    } finally {
+      setProcessingImage(false)
+    }
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (saving) return
+    if (saving || processingImage) return
     const invalid = validate(name, pin, pinConfirm, idle, isNew)
     if (invalid) {
       setError(invalid)
@@ -68,27 +113,71 @@ export function UserFormModal({ user, onCreate, onUpdate, onClose }: UserFormMod
     setError('')
     setSaving(true)
     const minutes = Number(idle)
+    let saved: UserAdmin
+    let changed = isNew
     try {
       if (isNew) {
-        await onCreate({ name: name.trim(), role, pin, idle_timeout_minutes: minutes })
+        saved = await onCreate({ name: name.trim(), role, pin, idle_timeout_minutes: minutes })
       } else {
         const body: UpdateUserRequest = {}
         if (name.trim() !== user.name) body.name = name.trim()
         if (role !== user.role) body.role = role
         if (pin !== '') body.pin = pin
         if (minutes !== user.idle_timeout_minutes) body.idle_timeout_minutes = minutes
-        if (Object.keys(body).length > 0) await onUpdate(user.id, body)
+        changed = Object.keys(body).length > 0
+        saved = changed ? await onUpdate(user.id, body) : user
       }
-      onClose()
     } catch (err) {
       setError(errorMessage(err, 'No se pudo guardar el usuario.'))
       setSaving(false)
+      return
     }
+
+    // Los datos ya se guardaron: si la foto falla se informa, pero el modal se cierra igual.
+    let avatarError = ''
+    const wantsAvatarChange = avatar.kind === 'set' || (avatar.kind === 'remove' && saved.avatar_url !== null)
+    if (wantsAvatarChange) {
+      try {
+        saved = await onAvatarChange(saved.id, avatar.kind === 'set' ? avatar.image : null)
+        changed = true
+      } catch (err) {
+        avatarError = errorMessage(err, 'No se pudo guardar la foto.')
+      }
+    }
+    if (changed || avatarError) onSaved(saved, isNew, avatarError)
+    onClose()
   }
 
   return (
     <Modal title={isNew ? 'Nuevo usuario' : `Editar usuario: ${user.name}`} size="sm" onClose={onClose}>
       <form className="users-form" onSubmit={(e) => void submit(e)}>
+        <div className="users-avatar-field">
+          <Avatar name={name.trim() || '?'} url={shownAvatarUrl} size="xl" />
+          <div className="users-avatar-controls">
+            <div className="users-avatar-buttons">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={processingImage}
+                onClick={() => fileRef.current?.click()}
+              >
+                {processingImage ? 'Procesando…' : shownAvatarUrl ? 'Cambiar foto' : 'Subir foto'}
+              </button>
+              {shownAvatarUrl && (
+                <button
+                  type="button"
+                  className="btn btn-danger-ghost btn-sm"
+                  onClick={() => setAvatar(user?.avatar_url ? { kind: 'remove' } : { kind: 'keep' })}
+                >
+                  Quitar foto
+                </button>
+              )}
+            </div>
+            <p className="users-form-hint">JPG, PNG o WEBP. Se usa el centro de la imagen, recortado en cuadrado.</p>
+            <input ref={fileRef} type="file" accept={AVATAR_ACCEPT} hidden onChange={(e) => void pickImage(e)} />
+          </div>
+        </div>
+
         <div className="form-group">
           <label className="form-label" htmlFor="user-name">Nombre</label>
           <input
@@ -173,7 +262,7 @@ export function UserFormModal({ user, onCreate, onUpdate, onClose }: UserFormMod
           <button type="button" className="btn btn-secondary" onClick={onClose}>
             Cancelar
           </button>
-          <button type="submit" className="btn btn-primary" disabled={saving}>
+          <button type="submit" className="btn btn-primary" disabled={saving || processingImage}>
             {saving ? 'Guardando…' : isNew ? 'Crear usuario' : 'Guardar'}
           </button>
         </div>

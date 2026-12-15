@@ -7,6 +7,7 @@ Capa 1 — equipo (Google):
 
 Capa 2 — operador (PIN, solo en equipos autorizados):
     GET  /api/auth/users            — usuarios activos para el selector
+    GET  /api/auth/users/{id}/avatar — imagen del avatar de un usuario
     POST /api/auth/login            — inicia sesión con user_id + PIN
     POST /api/auth/logout           — cierra la sesión
     GET  /api/auth/me               — sesión activa (401 sin sesión; indica si está bloqueada)
@@ -21,8 +22,8 @@ from typing import Optional
 from urllib.parse import quote
 
 from authlib.integrations.base_client.errors import OAuthError
-from fastapi import APIRouter, Depends, Request, Response, status
-from fastapi.responses import RedirectResponse
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from backend_trade_manager.application.use_cases.authenticate_user import (
@@ -33,6 +34,7 @@ from backend_trade_manager.application.use_cases.authorize_device import (
     AccountNotAllowedError,
     AuthorizeDevice,
 )
+from backend_trade_manager.application.use_cases.manage_user_avatar import AVATAR_MEDIA_TYPES
 from backend_trade_manager.application.use_cases.user_session import (
     EndSession,
     LockSession,
@@ -52,8 +54,10 @@ from backend_trade_manager.infrastructure.persistence.mariadb_store_settings_rep
 from backend_trade_manager.infrastructure.persistence.mariadb_user_repository import (
     MariadbUserRepository,
 )
+from backend_trade_manager.infrastructure.storage.local_avatar_storage import LocalAvatarStorage
 from backend_trade_manager.infrastructure.web.dependencies import (
     get_auth_config,
+    get_avatar_storage,
     get_current_device,
     get_device_repo,
     get_session_context,
@@ -63,6 +67,7 @@ from backend_trade_manager.infrastructure.web.dependencies import (
     pin_error_to_http,
     require_device,
 )
+from backend_trade_manager.infrastructure.web.schemas import user_avatar_url
 from backend_trade_manager.infrastructure.web.security import (
     DEVICE_COOKIE,
     SESSION_COOKIE,
@@ -101,6 +106,8 @@ class UserListItem(BaseModel):
     id: int
     name: str
     role: str
+    # Ruta relativa de la imagen, o None si no tiene avatar.
+    avatar_url: Optional[str]
 
 
 class SessionUserResponse(BaseModel):
@@ -108,6 +115,7 @@ class SessionUserResponse(BaseModel):
     user_name: str
     user_role: str
     idle_timeout_minutes: int
+    avatar_url: Optional[str]
 
 
 class MeResponse(SessionUserResponse):
@@ -129,6 +137,7 @@ def _session_user(user: User) -> SessionUserResponse:
         user_name=user.name,
         user_role=user.role.value,
         idle_timeout_minutes=user.idle_timeout_minutes,
+        avatar_url=user_avatar_url(user),
     )
 
 
@@ -229,9 +238,37 @@ def list_users(
 ):
     """Lista usuarios activos para el selector de login (solo equipos autorizados)."""
     return [
-        UserListItem(id=u.id, name=u.name, role=u.role.value)
+        UserListItem(id=u.id, name=u.name, role=u.role.value, avatar_url=user_avatar_url(u))
         for u in user_repo.get_all_active()
     ]
+
+
+@router.get("/users/{user_id}/avatar", response_class=FileResponse)
+def get_user_avatar(
+    user_id: int,
+    user_repo: MariadbUserRepository = Depends(get_user_repo),
+    storage: LocalAvatarStorage = Depends(get_avatar_storage),
+    _device: Device = Depends(require_device),
+):
+    """Devuelve la imagen del avatar de un usuario (solo equipos autorizados).
+
+    La URL lleva la versión (``?v=``), así que se cachea como inmutable.
+
+    Raises:
+        HTTPException 404: El usuario no existe, no tiene avatar o falta el archivo.
+    """
+    user = user_repo.get_by_id(user_id)
+    path = storage.resolve(user.avatar_filename if user else None)
+    if path is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="El usuario no tiene avatar.")
+    return FileResponse(
+        path,
+        media_type=AVATAR_MEDIA_TYPES[path.suffix.lstrip(".")],
+        headers={
+            "Cache-Control": "private, max-age=31536000, immutable",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.post("/login", response_model=SessionUserResponse)

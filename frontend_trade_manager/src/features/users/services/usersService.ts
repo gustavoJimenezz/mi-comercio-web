@@ -16,4 +16,14 @@ export const usersService = {
 
   /** Baja lógica. 409 si es el propio usuario o el último admin. */
   deactivate: (id: number) => httpClient.delete<void>(`/users/${id}`),
+
+  /** Sube o reemplaza el avatar (imagen ya recortada). 400 si no es JPG/PNG/WEBP o supera 1 MB. */
+  uploadAvatar: (id: number, image: Blob) => {
+    const form = new FormData()
+    form.append('file', image, image.type === 'image/webp' ? 'avatar.webp' : 'avatar.jpg')
+    return httpClient.postForm<UserAdmin>(`/users/${id}/avatar`, form)
+  },
+
+  /** Quita el avatar (si no tenía, no cambia nada). */
+  removeAvatar: (id: number) => httpClient.delete<UserAdmin>(`/users/${id}/avatar`),
 }

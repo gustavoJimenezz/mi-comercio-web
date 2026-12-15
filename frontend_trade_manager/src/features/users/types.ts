@@ -10,6 +10,8 @@ export interface UserAdmin {
   is_active: boolean
   /** Minutos sin actividad tras los que se bloquea su pantalla. */
   idle_timeout_minutes: number
+  /** Ruta de la imagen del avatar (`null` = sin avatar). Se cambia con `/api/users/{id}/avatar`. */
+  avatar_url: string | null
 }
 
 /** Body de `POST /api/users`. */

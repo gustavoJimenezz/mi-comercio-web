@@ -27,6 +27,10 @@ from backend_trade_manager.infrastructure.persistence.database import (
     create_session_factory,
 )
 from backend_trade_manager.infrastructure.persistence.mappings import configure_mappings
+from backend_trade_manager.infrastructure.storage.local_avatar_storage import (
+    LocalAvatarStorage,
+    load_avatars_dir,
+)
 from backend_trade_manager.infrastructure.web.logging_config import setup_logging
 from backend_trade_manager.infrastructure.web.routers import admin, auth, cash, import_, pos, reports, settings
 from backend_trade_manager.infrastructure.web.security import (
@@ -148,6 +152,9 @@ def create_app() -> FastAPI:
 
     app.state.auth_config = auth_config
     app.state.oauth = create_oauth(auth_config)
+    avatars_dir = load_avatars_dir()
+    app.state.avatar_storage = LocalAvatarStorage(avatars_dir)
+    logger.info("Avatares de usuarios en %s", avatars_dir)
 
     # --- Middlewares --------------------------------------------------------
     # Solo para el state/nonce del login con Google (10 min). Las sesiones de

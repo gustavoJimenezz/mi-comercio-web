@@ -5,6 +5,7 @@
  */
 
 import { useState } from 'react'
+import { Avatar } from '../../../shared/components/Avatar'
 import { useSession } from '../../auth'
 import { errorMessage, useUsers } from '../hooks/useUsers'
 import type { UserAdmin } from '../types'
@@ -18,8 +19,17 @@ type Notice = { type: 'success' | 'error'; text: string }
 type FormState = { user: UserAdmin | null } | null
 
 export function UsersView() {
-  const { users, includeInactive, setIncludeInactive, status, error, createUser, updateUser, deactivateUser } =
-    useUsers()
+  const {
+    users,
+    includeInactive,
+    setIncludeInactive,
+    status,
+    error,
+    createUser,
+    updateUser,
+    deactivateUser,
+    changeAvatar,
+  } = useUsers()
   const currentUserId = useSession((s) => s.user?.user_id ?? null)
   const [form, setForm] = useState<FormState>(null)
   const [toDeactivate, setToDeactivate] = useState<UserAdmin | null>(null)
@@ -37,6 +47,19 @@ export function UsersView() {
       setNotice({ type: 'success', text: `Usuario «${user.name}» reactivado.` })
     } catch (err) {
       setNotice({ type: 'error', text: errorMessage(err, 'No se pudo reactivar el usuario.') })
+    }
+  }
+
+  /** Aviso tras guardar; si es el propio usuario, refleja nombre y foto en el header. */
+  const handleSaved = (saved: UserAdmin, isNew: boolean, avatarError: string) => {
+    const session = useSession.getState()
+    if (session.user && saved.id === session.user.user_id) {
+      session.setUser({ ...session.user, user_name: saved.name, avatar_url: saved.avatar_url })
+    }
+    if (avatarError) {
+      setNotice({ type: 'error', text: `Usuario «${saved.name}» guardado, pero la foto no: ${avatarError}` })
+    } else {
+      setNotice({ type: 'success', text: `Usuario «${saved.name}» ${isNew ? 'creado' : 'actualizado'}.` })
     }
   }
 
@@ -99,9 +122,14 @@ export function UsersView() {
                 const isSelf = user.id === currentUserId
                 return (
                   <tr key={user.id} className={user.is_active ? undefined : 'users-row-inactive'}>
-                    <td className="users-name">
-                      {user.name}
-                      {isSelf && <span className="users-self"> (vos)</span>}
+                    <td>
+                      <span className="users-name">
+                        <Avatar name={user.name} url={user.avatar_url} size="md" />
+                        <span>
+                          {user.name}
+                          {isSelf && <span className="users-self"> (vos)</span>}
+                        </span>
+                      </span>
                     </td>
                     <td>
                       <span className={`badge${user.role === 'admin' ? ' users-badge-admin' : ''}`}>
@@ -152,14 +180,10 @@ export function UsersView() {
       {form && (
         <UserFormModal
           user={form.user}
-          onCreate={async (body) => {
-            const created = await createUser(body)
-            setNotice({ type: 'success', text: `Usuario «${created.name}» creado.` })
-          }}
-          onUpdate={async (id, body) => {
-            const updated = await updateUser(id, body)
-            setNotice({ type: 'success', text: `Usuario «${updated.name}» actualizado.` })
-          }}
+          onCreate={createUser}
+          onUpdate={updateUser}
+          onAvatarChange={changeAvatar}
+          onSaved={handleSaved}
           onClose={() => setForm(null)}
         />
       )}

@@ -18,6 +18,7 @@ Endpoints:
     POST   /api/sales/{id}/cancel                     — anular venta (operador: con supervisor)
     GET    /api/users                                 — usuarios (activos o todos)
     POST   /api/users | PUT/DELETE /{id}              — ABM de usuarios (baja lógica)
+    POST   /api/users/{id}/avatar | DELETE            — subir / quitar avatar
     GET    /api/devices | DELETE /{id}                — equipos autorizados y revocación
 """
 
@@ -26,7 +27,7 @@ from __future__ import annotations
 from typing import Literal, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -38,6 +39,11 @@ from backend_trade_manager.application.use_cases.authorize_device import (
 )
 from backend_trade_manager.application.use_cases.cancel_sale import CancelSale
 from backend_trade_manager.application.use_cases.errors import ConflictError, NotFoundError
+from backend_trade_manager.application.use_cases.manage_user_avatar import (
+    MAX_AVATAR_BYTES,
+    RemoveUserAvatar,
+    SetUserAvatar,
+)
 from backend_trade_manager.application.use_cases.manage_users import (
     MAX_IDLE_TIMEOUT_MINUTES,
     MIN_IDLE_TIMEOUT_MINUTES,
@@ -71,7 +77,9 @@ from backend_trade_manager.infrastructure.persistence.mariadb_store_settings_rep
     MariadbStoreSettingsRepository,
 )
 from backend_trade_manager.infrastructure.persistence.mariadb_user_repository import MariadbUserRepository
+from backend_trade_manager.infrastructure.storage.local_avatar_storage import LocalAvatarStorage
 from backend_trade_manager.infrastructure.web.dependencies import (
+    get_avatar_storage,
     get_cash_repo,
     get_category_repo,
     get_device_repo,
@@ -94,6 +102,7 @@ from backend_trade_manager.infrastructure.web.schemas import (
     VariantAdminResponse,
     VariantResponse,
     parse_decimal,
+    user_avatar_url,
     variant_to_admin_response,
     variant_view_to_response,
 )
@@ -199,6 +208,7 @@ class UserResponse(BaseModel):
     role: str
     is_active: bool
     idle_timeout_minutes: int
+    avatar_url: Optional[str]
 
 
 class UserCreateRequest(BaseModel):
@@ -766,6 +776,7 @@ def _user_response(u: User) -> UserResponse:
         role=u.role.value,
         is_active=u.is_active,
         idle_timeout_minutes=u.idle_timeout_minutes,
+        avatar_url=user_avatar_url(u),
     )
 
 
@@ -847,6 +858,50 @@ def delete_user(
         DeactivateUser(user_repo).execute(user_id, auth["user_id"])
     except (ValueError, NotFoundError) as exc:
         raise _bad_request(session, exc) from exc
+
+
+@router.post("/users/{user_id}/avatar", response_model=UserResponse)
+def upload_user_avatar(
+    user_id: int,
+    file: UploadFile = File(...),
+    session: Session = Depends(get_session),
+    user_repo: MariadbUserRepository = Depends(get_user_repo),
+    storage: LocalAvatarStorage = Depends(get_avatar_storage),
+    _auth: dict = Depends(require_admin),
+):
+    """Sube o reemplaza el avatar de un usuario (solo ADMIN).
+
+    Raises:
+        HTTPException 400: Archivo vacío, de más de 1 MB o que no es JPG/PNG/WEBP.
+        HTTPException 404: El usuario no existe.
+    """
+    # Se lee un byte de más para detectar el exceso sin cargar archivos enormes.
+    content = file.file.read(MAX_AVATAR_BYTES + 1)
+    try:
+        user = SetUserAvatar(user_repo, storage).execute(user_id, content)
+    except (ValueError, NotFoundError) as exc:
+        raise _bad_request(session, exc) from exc
+    return _user_response(user)
+
+
+@router.delete("/users/{user_id}/avatar", response_model=UserResponse)
+def delete_user_avatar(
+    user_id: int,
+    session: Session = Depends(get_session),
+    user_repo: MariadbUserRepository = Depends(get_user_repo),
+    storage: LocalAvatarStorage = Depends(get_avatar_storage),
+    _auth: dict = Depends(require_admin),
+):
+    """Quita el avatar de un usuario (solo ADMIN). Si no tenía, no hace nada.
+
+    Raises:
+        HTTPException 404: El usuario no existe.
+    """
+    try:
+        user = RemoveUserAvatar(user_repo, storage).execute(user_id)
+    except NotFoundError as exc:
+        raise _bad_request(session, exc) from exc
+    return _user_response(user)
 
 
 # ---------------------------------------------------------------------------

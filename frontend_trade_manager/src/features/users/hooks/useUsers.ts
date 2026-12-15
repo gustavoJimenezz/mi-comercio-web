@@ -63,6 +63,19 @@ export function useUsers() {
     [reload],
   )
 
+  /**
+   * Aplica el cambio de avatar del formulario (subir uno nuevo o quitarlo) y recarga la lista.
+   * Propaga el error del backend.
+   */
+  const changeAvatar = useCallback(
+    async (id: number, image: Blob | null) => {
+      const updated = image ? await usersService.uploadAvatar(id, image) : await usersService.removeAvatar(id)
+      await reload()
+      return updated
+    },
+    [reload],
+  )
+
   return {
     users,
     includeInactive,
@@ -73,5 +86,6 @@ export function useUsers() {
     createUser,
     updateUser,
     deactivateUser,
+    changeAvatar,
   }
 }

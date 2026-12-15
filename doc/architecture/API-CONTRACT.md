@@ -113,6 +113,7 @@ Los errores de validación de esquema de Pydantic (un campo faltante o con tipo 
 | GET | `/api/auth/google/login` | público | Redirige al login de Google (navegación, no `fetch`) |
 | GET | `/api/auth/google/callback` | público | Retorno de Google: autoriza el equipo y vuelve a `/` |
 | GET | `/api/auth/users` | device | Lista los usuarios activos para el selector de login |
+| GET | `/api/auth/users/{user_id}/avatar` | device | Imagen del avatar de un usuario |
 | POST | `/api/auth/login` | device | Login con usuario + PIN |
 | POST | `/api/auth/logout` | público | Cierra la sesión del usuario (el equipo sigue autorizado) |
 | GET | `/api/auth/me` | sesión | Datos de la sesión, aunque esté bloqueada |
@@ -138,9 +139,19 @@ Los errores de validación de esquema de Pydantic (un campo faltante o con tipo 
 ### GET `/api/auth/users`
 **200**
 ```json
-[ { "id": 1, "name": "Administrador", "role": "admin" } ]
+[ { "id": 1, "name": "Administrador", "role": "admin", "avatar_url": "/api/auth/users/1/avatar?v=3f2a9c0e8b7d4a1f9e6c5b4a3d2e1f00" } ]
 ```
+- `avatar_url`: ruta de la imagen, o `null` si el usuario no tiene avatar. Usarla tal cual (incluye `?v=`, que cambia en cada subida).
+
 **401**: el equipo no está autorizado.
+
+### GET `/api/auth/users/{user_id}/avatar`
+**200**: la imagen (`image/jpeg`, `image/png` o `image/webp`) con `Cache-Control: private, max-age=31536000, immutable`. Se pide a través de `avatar_url` (ej: `<img src>`), no se arma a mano.
+
+| Código | Cuándo |
+|--------|--------|
+| 401 | Equipo no autorizado |
+| 404 | El usuario no existe o no tiene avatar |
 
 ### POST `/api/auth/login`
 **Request**
@@ -149,9 +160,10 @@ Los errores de validación de esquema de Pydantic (un campo faltante o con tipo 
 ```
 **200**: setea la cookie `pos_session` y cierra la sesión anterior de este navegador, si había una (ej: un operador que pasa al panel de administrador).
 ```json
-{ "user_id": 1, "user_name": "Administrador", "user_role": "admin", "idle_timeout_minutes": 20 }
+{ "user_id": 1, "user_name": "Administrador", "user_role": "admin", "idle_timeout_minutes": 20, "avatar_url": null }
 ```
 - `idle_timeout_minutes`: minutos sin actividad tras los que el cliente bloquea la pantalla. El servidor aplica el mismo límite.
+- `avatar_url`: como en `GET /api/auth/users`.
 
 | Código | Cuándo |
 |--------|--------|
@@ -167,7 +179,7 @@ Los errores de validación de esquema de Pydantic (un campo faltante o con tipo 
 ### GET `/api/auth/me`
 **200**
 ```json
-{ "user_id": 1, "user_name": "Administrador", "user_role": "admin", "idle_timeout_minutes": 20, "locked": false }
+{ "user_id": 1, "user_name": "Administrador", "user_role": "admin", "idle_timeout_minutes": 20, "avatar_url": null, "locked": false }
 ```
 - `locked: true` indica que la pantalla está bloqueada: el resto de los endpoints responde **423** hasta desbloquear.
 
@@ -765,6 +777,8 @@ Un medio deshabilitado no se puede usar en ventas nuevas (422), pero sigue apare
 | POST | `/api/users` | admin | Alta de usuario |
 | PUT | `/api/users/{user_id}` | admin | Edita nombre, rol, PIN, bloqueo de pantalla o estado |
 | DELETE | `/api/users/{user_id}` | admin | Baja lógica de un usuario |
+| POST | `/api/users/{user_id}/avatar` | admin | Sube o reemplaza el avatar |
+| DELETE | `/api/users/{user_id}/avatar` | admin | Quita el avatar |
 | GET | `/api/devices` | admin | Lista los equipos autorizados |
 | DELETE | `/api/devices/{device_id}` | admin | Revoca un equipo y cierra sus sesiones |
 
@@ -793,9 +807,10 @@ Un admin puede enviar `{}`.
 
 **200**: ordenados por nombre.
 ```json
-[ { "id": 1, "name": "Administrador", "role": "admin", "is_active": true, "idle_timeout_minutes": 20 } ]
+[ { "id": 1, "name": "Administrador", "role": "admin", "is_active": true, "idle_timeout_minutes": 20, "avatar_url": null } ]
 ```
 - `role`: `admin` o `operator` (empleado). El hash del PIN nunca se devuelve.
+- `avatar_url`: como en `GET /api/auth/users`. El avatar no se envía en el alta ni en el `PUT`: tiene sus propios endpoints.
 
 ### POST `/api/users`
 ```json
@@ -834,6 +849,24 @@ Todos los campos son opcionales; los que no se envían no cambian.
 |--------|--------|
 | 404 | El usuario no existe |
 | 409 | Es el propio usuario de la sesión o el último administrador activo |
+
+### POST `/api/users/{user_id}/avatar`
+**Request**: `multipart/form-data` con el campo `file` (JPG, PNG o WEBP, máx. 1 MB). El formato se valida por el contenido, no por la extensión. El cliente recorta y reduce la imagen (256×256) antes de subirla.
+
+**200**: el usuario actualizado (mismo formato que un ítem de `GET /api/users`), con un `avatar_url` nuevo. Si tenía otro avatar, el archivo anterior se borra.
+
+| Código | Cuándo |
+|--------|--------|
+| 400 | Archivo vacío, de más de 1 MB o que no es JPG/PNG/WEBP |
+| 404 | El usuario no existe |
+| 422 | Falta el campo `file` |
+
+### DELETE `/api/users/{user_id}/avatar`
+**200**: el usuario actualizado, con `avatar_url: null`. Si no tenía avatar, no cambia nada.
+
+| Código | Cuándo |
+|--------|--------|
+| 404 | El usuario no existe |
 
 ### GET `/api/devices`
 Equipos vigentes (sin revocar ni vencer), el usado más recientemente primero.

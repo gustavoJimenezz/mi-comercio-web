@@ -19,6 +19,8 @@
 
 .login-card { box-shadow: 0 4px 24px rgba(79, 70, 229, 0.08); }
 
+.login-selected-user { display: flex; justify-content: center; margin-bottom: 16px; }
+
 .login-pin { font-size: 24px; letter-spacing: 10px; text-align: center; }
 
 .login-error {

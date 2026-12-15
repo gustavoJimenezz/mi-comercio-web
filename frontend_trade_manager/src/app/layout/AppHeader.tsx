@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SessionUser } from '../../features/auth'
 import { useCashStore, type CashStateResponse } from '../../features/cash'
+import { Avatar } from '../../shared/components/Avatar'
 import { useClock } from '../../shared/hooks/useClock'
 import { appConfig } from '../config'
 import type { AppView } from './AppLayout'
@@ -74,7 +75,10 @@ export function AppHeader({ user, view, onOpenAdmin, onOpenSales, onLock, onLogo
       </div>
 
       <div className="app-header-right">
-        <span className="badge">Cajero: {user.user_name}</span>
+        <span className="badge app-header-user">
+          <Avatar name={user.user_name} url={user.avatar_url} size="sm" />
+          Cajero: {user.user_name}
+        </span>
         <span className="app-header-sep">•</span>
         <span className="badge">{now.toLocaleTimeString('es-AR', timeFormat)}</span>
         <span className="app-header-sep">•</span>

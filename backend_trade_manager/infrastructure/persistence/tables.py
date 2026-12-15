@@ -91,6 +91,8 @@ users_table = Table(
     # Bloqueo por intentos de PIN fallidos.
     Column("failed_pin_attempts", SmallInteger, nullable=False, server_default="0"),
     Column("pin_locked_until", DateTime, nullable=True),
+    # Archivo del avatar en AVATARS_DIR (NULL = sin avatar).
+    Column("avatar_filename", String(64), nullable=True),
 )
 
 # ---------------------------------------------------------------------------

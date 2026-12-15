@@ -3,6 +3,7 @@
  * Teclado: el selector toma el foco al montar, al elegir usuario el foco pasa al PIN y Enter ingresa.
  */
 
+import { Avatar } from '../../../shared/components/Avatar'
 import type { useLoginForm } from '../hooks/useLoginForm'
 import type { UserRole } from '../types'
 import './LoginView.css'
@@ -23,9 +24,15 @@ interface LoginFormProps {
 export function LoginForm({ form, idPrefix, userLabel = 'Operador', submitLabel = 'Ingresar' }: LoginFormProps) {
   const userId = `${idPrefix}-user`
   const pinId = `${idPrefix}-pin`
+  const selected = form.users.find((u) => u.id === form.selectedId) ?? null
 
   return (
     <form onSubmit={(e) => void form.submit(e)} noValidate>
+      {selected && (
+        <div className="login-selected-user">
+          <Avatar name={selected.name} url={selected.avatar_url} size="xl" />
+        </div>
+      )}
       <div className="form-group">
         <label className="form-label" htmlFor={userId}>{userLabel}</label>
         <select

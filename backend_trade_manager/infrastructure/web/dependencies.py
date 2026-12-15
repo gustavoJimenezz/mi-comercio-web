@@ -59,6 +59,7 @@ from backend_trade_manager.infrastructure.persistence.mariadb_user_repository im
 from backend_trade_manager.infrastructure.persistence.mariadb_category_repository import (
     MariaDbCategoryRepository,
 )
+from backend_trade_manager.infrastructure.storage.local_avatar_storage import LocalAvatarStorage
 from backend_trade_manager.infrastructure.web.schemas import SupervisorCredentials
 from backend_trade_manager.infrastructure.web.security import (
     DEVICE_COOKIE,
@@ -89,6 +90,18 @@ def get_session(request: Request) -> Generator[Session, None, None]:
 def get_user_repo(session: Session = Depends(get_session)) -> MariadbUserRepository:
     """Provee el repositorio de usuarios."""
     return MariadbUserRepository(session)
+
+
+def get_avatar_storage(request: Request) -> LocalAvatarStorage:
+    """Provee el almacenamiento de avatares creado en ``create_app``.
+
+    Args:
+        request: Request actual.
+
+    Returns:
+        LocalAvatarStorage de ``app.state``.
+    """
+    return request.app.state.avatar_storage
 
 
 def get_store_settings_repo(
