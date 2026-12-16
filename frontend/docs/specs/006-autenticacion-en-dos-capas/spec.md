@@ -3,7 +3,7 @@
 > Retroactiva: la feature ya está entregada. Fuente: `doc/AUTENTICACION-EN-DOS-CAPAS.md` (eliminada; queda en el historial de git).
 
 ## Contexto y objetivo
-Antes bastaba con elegir un usuario y escribir un PIN de 4 dígitos, desde cualquier navegador que llegara al servidor y sin límite de intentos. Además, la sesión y el rol viajaban en una cookie firmada que no se podía revocar. Esta feature agrega dos capas. Primero, el navegador tiene que estar autorizado por una cuenta Google habilitada. Después, cada operador entra con su usuario y su PIN, en una sesión guardada en la base y revocable. Suma el bloqueo de pantalla por inactividad, el bloqueo por intentos fallidos y la autorización de supervisor. Incluye backend y frontend (constitución §4). Contrato: `doc/architecture/API-CONTRACT.md` §2, «Autorización de supervisor» y §10 (`/api/devices`).
+Antes bastaba con elegir un usuario y escribir un PIN de 4 dígitos, desde cualquier navegador que llegara al servidor y sin límite de intentos. Además, la sesión y el rol viajaban en una cookie firmada que no se podía revocar. Esta feature agrega dos capas. Primero, el navegador tiene que estar autorizado por una cuenta Google habilitada. Después, cada operador entra con su usuario y su PIN, en una sesión guardada en la base y revocable. Suma el bloqueo de pantalla por inactividad, el bloqueo por intentos fallidos y la autorización de supervisor. Incluye backend y frontend (constitución §4). Contrato: `docs/architecture/API-CONTRACT.md` §2, «Autorización de supervisor» y §10 (`/api/devices`).
 
 ## Usuarios / actores
 - **Dueño o encargado** con una cuenta Google habilitada (`GOOGLE_ALLOWED_EMAILS`): autoriza cada navegador.

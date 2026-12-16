@@ -1,5 +1,5 @@
 /**
- * Tipos del catálogo de administración, derivados de `doc/architecture/API-CONTRACT.md` §6, §8 y §11 (categorías).
+ * Tipos del catálogo de administración, derivados de `docs/architecture/API-CONTRACT.md` §6, §8 y §11 (categorías).
  * Montos y cantidades viajan como `string` (nunca `number`).
  */
 

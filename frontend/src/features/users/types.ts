@@ -1,4 +1,4 @@
-/** Contratos de `/api/users` (`doc/architecture/API-CONTRACT.md` §10). */
+/** Contratos de `/api/users` (`docs/architecture/API-CONTRACT.md` §10). */
 
 import type { UserRole } from '../auth'
 

@@ -3,7 +3,7 @@
 > Retroactiva: la feature ya está entregada. Fuentes: `doc/SDD/ABM-DE-USUARIOS.md` y `doc/USUARIOS-EN-PANEL-ADMIN.md` (eliminadas; quedan en el historial de git).
 
 ## Contexto y objetivo
-El sistema tenía la entidad `User` (nombre, rol `admin` | `operator`, PIN con hash bcrypt, `is_active`, `idle_timeout_minutes` y bloqueo por intentos de PIN), pero la API solo listaba los usuarios activos. Para dar de alta a un empleado, cambiarle el PIN o el rol, o darlo de baja, había que editar la base a mano. Esta feature permite que un administrador gestione los usuarios desde la sección «Usuarios» del panel de administración, sin que el sistema pueda quedar sin acceso. Incluye backend y frontend (constitución §4). Contrato: `doc/architecture/API-CONTRACT.md` §10.
+El sistema tenía la entidad `User` (nombre, rol `admin` | `operator`, PIN con hash bcrypt, `is_active`, `idle_timeout_minutes` y bloqueo por intentos de PIN), pero la API solo listaba los usuarios activos. Para dar de alta a un empleado, cambiarle el PIN o el rol, o darlo de baja, había que editar la base a mano. Esta feature permite que un administrador gestione los usuarios desde la sección «Usuarios» del panel de administración, sin que el sistema pueda quedar sin acceso. Incluye backend y frontend (constitución §4). Contrato: `docs/architecture/API-CONTRACT.md` §10.
 
 ## Usuarios / actores
 - **Administrador** (`admin`): único rol que ve la sección y opera sobre los usuarios.

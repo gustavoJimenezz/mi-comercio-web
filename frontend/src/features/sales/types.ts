@@ -1,5 +1,5 @@
 /**
- * Tipos del feature de ventas, derivados de `doc/architecture/API-CONTRACT.md`.
+ * Tipos del feature de ventas, derivados de `docs/architecture/API-CONTRACT.md`.
  * Montos y cantidades viajan como `string` (nunca `number`).
  */
 

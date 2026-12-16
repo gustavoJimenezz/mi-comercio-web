@@ -1,4 +1,4 @@
-/** Contratos del perfil propio (`doc/architecture/API-CONTRACT.md` §2, «Perfil propio»). */
+/** Contratos del perfil propio (`docs/architecture/API-CONTRACT.md` §2, «Perfil propio»). */
 
 /** Body de `POST /api/auth/me/verify-pin`. */
 export interface VerifyPinRequest {

@@ -3,7 +3,7 @@
 > Retroactiva: la feature ya está entregada. Fuente: `doc/AVATAR-DE-USUARIO.md` (eliminada; queda en el historial de git).
 
 ## Contexto y objetivo
-En el login y en el header los usuarios se distinguían solo por el nombre. Esta feature permite que cada usuario tenga una foto de perfil, que se ve en la lista de usuarios, en el login, en la pantalla de bloqueo y en el header. Si no tiene foto, se muestran sus iniciales. Un admin la gestiona desde Administración › Usuarios (spec 010), y cada usuario puede cambiar la suya desde su perfil (spec 012). Incluye backend y frontend (constitución §4). Contrato: `doc/architecture/API-CONTRACT.md` §2 y §10.
+En el login y en el header los usuarios se distinguían solo por el nombre. Esta feature permite que cada usuario tenga una foto de perfil, que se ve en la lista de usuarios, en el login, en la pantalla de bloqueo y en el header. Si no tiene foto, se muestran sus iniciales. Un admin la gestiona desde Administración › Usuarios (spec 010), y cada usuario puede cambiar la suya desde su perfil (spec 012). Incluye backend y frontend (constitución §4). Contrato: `docs/architecture/API-CONTRACT.md` §2 y §10.
 
 ## Usuarios / actores
 - **Administrador**: sube, cambia o quita la foto de cualquier usuario.

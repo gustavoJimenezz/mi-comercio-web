@@ -3,7 +3,7 @@
 > Retroactivo: describe cómo quedó implementado. Spec: `spec.md`.
 
 ## Contrato consumido
-`doc/architecture/API-CONTRACT.md` §2, «Perfil propio». Los tres endpoints piden una sesión vigente y desbloqueada, de cualquier rol (401 / 423).
+`docs/architecture/API-CONTRACT.md` §2, «Perfil propio». Los tres endpoints piden una sesión vigente y desbloqueada, de cualquier rol (401 / 423).
 
 | Método | Ruta | Uso | RF |
 |---|---|---|---|

@@ -3,7 +3,7 @@
 > Retroactiva: la feature ya está entregada. Fuentes: `doc/COBRO-Y-APERTURA-DE-CAJA.md` y la regla de `doc/sesion-caja-estado-abierto-cerrado.md` (eliminadas; quedan en el historial de git).
 
 ## Contexto y objetivo
-El botón «Cobrar» del panel de venta no hacía nada, y para vender hace falta una caja abierta. Esta feature permite cerrar una venta desde el panel principal con un medio de pago configurable y calcula el vuelto en pantalla. También exige abrir la caja antes de vender. La caja está abierta si y solo si `cash_closes.closed_at IS NULL`. La apertura en el servidor es idempotente: si ya hay una caja abierta, la devuelve. Contrato: `doc/architecture/API-CONTRACT.md` §4 (`POST /api/sales`, `GET /api/payment-methods`) y §5 (`GET /api/cash/state`, `POST /api/cash/open`).
+El botón «Cobrar» del panel de venta no hacía nada, y para vender hace falta una caja abierta. Esta feature permite cerrar una venta desde el panel principal con un medio de pago configurable y calcula el vuelto en pantalla. También exige abrir la caja antes de vender. La caja está abierta si y solo si `cash_closes.closed_at IS NULL`. La apertura en el servidor es idempotente: si ya hay una caja abierta, la devuelve. Contrato: `docs/architecture/API-CONTRACT.md` §4 (`POST /api/sales`, `GET /api/payment-methods`) y §5 (`GET /api/cash/state`, `POST /api/cash/open`).
 
 ## Usuarios / actores
 - **Cajero** (cualquier rol con sesión).

@@ -1,4 +1,4 @@
-/** Tipos de la importación masiva (`doc/architecture/API-CONTRACT.md` §11). */
+/** Tipos de la importación masiva (`docs/architecture/API-CONTRACT.md` §11). */
 
 /** `POST /api/import/preview`: columnas del archivo, primeras 100 filas y total de filas. */
 export interface ImportPreviewResponse {

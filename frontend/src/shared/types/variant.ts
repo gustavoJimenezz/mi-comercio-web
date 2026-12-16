@@ -1,5 +1,5 @@
 /**
- * Tipos de variante compartidos entre features, derivados de `doc/architecture/API-CONTRACT.md`.
+ * Tipos de variante compartidos entre features, derivados de `docs/architecture/API-CONTRACT.md`.
  * Montos y cantidades viajan como `string`.
  */
 

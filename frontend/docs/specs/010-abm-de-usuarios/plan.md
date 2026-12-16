@@ -3,7 +3,7 @@
 > Retroactivo: describe cómo quedó implementado. Spec: `spec.md`.
 
 ## Contrato consumido
-`doc/architecture/API-CONTRACT.md` §10. Todos los endpoints requieren sesión de admin.
+`docs/architecture/API-CONTRACT.md` §10. Todos los endpoints requieren sesión de admin.
 
 | Método | Ruta | Uso | RF |
 |---|---|---|---|

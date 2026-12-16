@@ -1,5 +1,5 @@
 /**
- * Tipos del feature de stock, derivados de `doc/architecture/API-CONTRACT.md` (sección 7).
+ * Tipos del feature de stock, derivados de `docs/architecture/API-CONTRACT.md` (sección 7).
  * Las cantidades viajan como `string` con hasta 3 decimales.
  */
 

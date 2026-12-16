@@ -39,3 +39,10 @@ build/
 # Usando vendor/mariadb/* en lugar de vendor/mariadb/ para que la excepción funcione
 vendor/mariadb/*
 !vendor/mariadb/my.ini
+
+# Datos del cliente y respaldos (no versionar)
+excels/
+respaldo_de_datos/
+
+# Configuración local de Claude Code
+.claude/

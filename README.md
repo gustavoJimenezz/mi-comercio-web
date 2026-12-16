@@ -12,7 +12,7 @@ POS web genérico para comercios minoristas en Argentina (kiosco, almacén, verd
 backend/             # API en Python, arquitectura hexagonal (domain / application / infrastructure)
 frontend/            # SPA en React + TypeScript
 alembic/             # Migraciones de la base
-doc/architecture/    # Contrato de la API, esquema de la base y estructura del backend
+docs/architecture/   # Contrato de la API, esquema de la base y estructura del backend
 tests/               # Tests del backend (pytest)
 web_main.py          # Punto de entrada del backend
 docker-compose.yml   # MariaDB para desarrollo
@@ -53,7 +53,7 @@ Los logs se escriben en `~/.local/share/kiosco-pos/pos.log`, con rotación diari
 
 ## Documentación
 
-- [`doc/architecture/API-CONTRACT.md`](doc/architecture/API-CONTRACT.md): endpoints, formatos, errores y autenticación.
-- [`doc/architecture/SCHEMA-DB.md`](doc/architecture/SCHEMA-DB.md): tablas.
-- [`doc/architecture/README_ESTRUCTURE_BACKEND.md`](doc/architecture/README_ESTRUCTURE_BACKEND.md): estructura del backend.
+- [`docs/architecture/API-CONTRACT.md`](docs/architecture/API-CONTRACT.md): endpoints, formatos, errores y autenticación.
+- [`docs/architecture/SCHEMA-DB.md`](docs/architecture/SCHEMA-DB.md): tablas.
+- [`docs/architecture/README_ESTRUCTURE_BACKEND.md`](docs/architecture/README_ESTRUCTURE_BACKEND.md): estructura del backend.
 - [`frontend/docs/README.md`](frontend/docs/README.md): flujo SDD del frontend, specs y su estado.

@@ -1,5 +1,5 @@
 /**
- * Cliente HTTP base para la API (`doc/architecture/API-CONTRACT.md` §1).
+ * Cliente HTTP base para la API (`docs/architecture/API-CONTRACT.md` §1).
  *
  * - Todas las rutas cuelgan de `/api` (en desarrollo, el proxy de Vite reenvía a :8000).
  * - Envía siempre la cookie de sesión (`credentials: 'include'`).
