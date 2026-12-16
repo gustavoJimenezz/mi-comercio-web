@@ -8,10 +8,10 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from backend_trade_manager.application.use_cases.cancel_sale import CancelSale
-from backend_trade_manager.application.use_cases.errors import ConflictError
-from backend_trade_manager.domain.models.cash_close import CashClose
-from backend_trade_manager.domain.models.sale import Sale
+from backend.application.use_cases.cancel_sale import CancelSale
+from backend.application.use_cases.errors import ConflictError
+from backend.domain.models.cash_close import CashClose
+from backend.domain.models.sale import Sale
 
 
 class _InMemorySaleRepo:

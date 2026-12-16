@@ -2,8 +2,8 @@
 
 from typing import Optional
 
-from backend_trade_manager.application.use_cases.import_categories import CategoryImportRow, ImportCategories
-from backend_trade_manager.domain.models.category import Category
+from backend.application.use_cases.import_categories import CategoryImportRow, ImportCategories
+from backend.domain.models.category import Category
 
 
 class _InMemoryCategoryRepo:

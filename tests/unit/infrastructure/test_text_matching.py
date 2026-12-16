@@ -1,6 +1,6 @@
 """Test del ranking aproximado del buscador del POS."""
 
-from backend_trade_manager.infrastructure.persistence.search.text_matching import (
+from backend.infrastructure.persistence.search.text_matching import (
     SearchFields,
     rank_candidates,
 )

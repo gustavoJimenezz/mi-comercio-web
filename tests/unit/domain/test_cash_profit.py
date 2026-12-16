@@ -5,9 +5,9 @@ from decimal import Decimal
 
 import pytest
 
-from backend_trade_manager.application.use_cases.get_profit_report import GetProfitReport
-from backend_trade_manager.domain.models.cash_movement import CashMovement, CashMovementType
-from backend_trade_manager.domain.models.profit import DailyProfit, ProfitSummary
+from backend.application.use_cases.get_profit_report import GetProfitReport
+from backend.domain.models.cash_movement import CashMovement, CashMovementType
+from backend.domain.models.profit import DailyProfit, ProfitSummary
 
 
 class _InMemoryProfitRepo:

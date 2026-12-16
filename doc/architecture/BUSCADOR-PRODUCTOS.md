@@ -56,7 +56,7 @@ Son funciones puras, sin SQLAlchemy ni dependencias externas (compatibles con CP
 - `VariantResponse` (`infrastructure/web/schemas.py`): nuevo campo `category_name` (string | null).
 - `GET /api/products/search`: busca por código, nombre, presentación o categoría y ordena por relevancia. `/products/barcode/{code}` y `/products/search-barcode` no cambian.
 
-## Frontend (`frontend_trade_manager/src/`)
+## Frontend (`frontend/src/`)
 
 | Archivo | Responsabilidad |
 |---------|-----------------|

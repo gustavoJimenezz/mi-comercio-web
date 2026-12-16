@@ -1,7 +1,7 @@
 # Contrato de la API REST — POS genérico
 
 Versión del esquema: migración Alembic `0007_device_auth_days`.
-Código fuente: `backend_trade_manager/infrastructure/web/routers/`. Hay documentación interactiva (OpenAPI) en `/api/docs`.
+Código fuente: `backend/infrastructure/web/routers/`. Hay documentación interactiva (OpenAPI) en `/api/docs`.
 
 ## Índice
 

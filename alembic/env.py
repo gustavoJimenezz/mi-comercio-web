@@ -8,7 +8,7 @@ from alembic import context
 # Importamos el metadata de nuestro esquema para habilitar autogenerate.
 # Alembic compara este metadata contra el estado actual de la DB para
 # generar migraciones automáticas con `alembic revision --autogenerate`.
-from backend_trade_manager.infrastructure.persistence.tables import metadata as target_metadata
+from backend.infrastructure.persistence.tables import metadata as target_metadata
 
 import os 
 from dotenv import load_dotenv # <--- Añadido

@@ -5,8 +5,8 @@ from typing import Optional
 import pytest
 from fastapi import HTTPException
 
-from backend_trade_manager.domain.models.category import Category
-from backend_trade_manager.infrastructure.web.routers.admin import CategoryRequest, create_category
+from backend.domain.models.category import Category
+from backend.infrastructure.web.routers.admin import CategoryRequest, create_category
 
 
 class _InMemoryCategoryRepo:

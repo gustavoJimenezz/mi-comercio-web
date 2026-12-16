@@ -5,13 +5,13 @@ from typing import Optional
 
 import pytest
 
-from backend_trade_manager.application.use_cases.manage_user_avatar import (
+from backend.application.use_cases.manage_user_avatar import (
     MAX_AVATAR_BYTES,
     RemoveUserAvatar,
     SetUserAvatar,
 )
-from backend_trade_manager.domain.models.user import User, UserRole
-from backend_trade_manager.infrastructure.storage.local_avatar_storage import LocalAvatarStorage
+from backend.domain.models.user import User, UserRole
+from backend.infrastructure.storage.local_avatar_storage import LocalAvatarStorage
 
 _PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 _WEBP = b"RIFF\x00\x00\x00\x00WEBPVP8 " + b"\x00" * 32

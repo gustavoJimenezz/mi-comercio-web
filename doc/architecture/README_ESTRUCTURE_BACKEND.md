@@ -95,14 +95,14 @@ Contiene adaptadores concretos: bases de datos, APIs web, hardware, interfaces d
 Conoce al dominio y a la aplicación, pero el dominio no la conoce a ella 
 
 
-### backend_trade_manager/infractucture
+### backend/infractucture
 PROPÓSITO DE INFRASTRUCTURE EN ARQUITECTURA HEXAGONAL
 En arquitectura hexagonal, `infrastructure` es la capa más externa. Contiene todas las implementaciones concretas que conectan el **núcleo** (`domain/` + `application/`) con el mundo exterior: bases de datos, API web, hardware e interfaces de usuario. Su propósito es implementar los puertos definidos en `domain/ports/` usando tecnologías específicas.
 
 La infraestructura conoce a `domain/` y a `application/`, pero el núcleo no conoce a la infraestructura. Esto permite cambiar completamente la tecnología subyacente sin afectar la lógica de negocio. Por ejemplo, se puede reemplazar MariaDB por PostgreSQL o FastAPI por Django sin modificar ni una línea del código de negocio.
 
 
-##### backend_trade_manager/infractucture/web/dependencies.py
+##### backend/infractucture/web/dependencies.py
 
 ##### dependencies.py
 El módulo dependencies.py implementa el mecanismo de inyección de dependencias de FastAPI. Su propósito fundamental es resolver y proveer todas las instancias necesarias para que los endpoints de la API puedan ejecutar su lógica sin conocer los detalles de implementación de las dependencias que utilizan.
@@ -129,7 +129,7 @@ El desacoplamiento entre la lectura del archivo, el parsing, la validación y la
 
 
 
-### backend_trade_manager/domain
+### backend/domain
 PROPÓSITO: QUÉ ES EL NEGOCIO
 
 `domain/` es el centro del sistema. Modela los conceptos del kiosco (producto, precio, venta, caja, usuario) y las **reglas que siempre deben cumplirse**, sin importar desde dónde se use: web, escritorio o un test.
@@ -179,7 +179,7 @@ Viven en `domain/` porque el **dueño del contrato es el núcleo**. La infraestr
 Las implementaciones concretas no heredan del `Protocol`: lo cumplen por **tipado estructural**. Si la clase tiene los métodos con la misma firma, satisface el contrato.
 
 
-### backend_trade_manager/application
+### backend/application
 PROPÓSITO: QUÉ HACE EL SISTEMA
 
 `application/` contiene los **casos de uso**: cada acción que un usuario puede pedirle al sistema ("procesar una venta", "buscar producto por código", "cerrar caja", "importar lista de precios").

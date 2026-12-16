@@ -18,7 +18,7 @@ import os
 import uvicorn
 from dotenv import load_dotenv
 
-from backend_trade_manager.infrastructure.web.logging_config import setup_logging
+from backend.infrastructure.web.logging_config import setup_logging
 
 
 def main() -> None:
@@ -37,7 +37,7 @@ def main() -> None:
     workers = 1 if reload else int(os.environ.get("POS_WORKERS", "1"))
 
     uvicorn.run(
-        "backend_trade_manager.infrastructure.web.app:create_app",
+        "backend.infrastructure.web.app:create_app",
         factory=True,
         host=host,
         port=port,

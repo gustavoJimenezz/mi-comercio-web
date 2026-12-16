@@ -5,14 +5,14 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from backend_trade_manager.domain.models.device import Device
-from backend_trade_manager.domain.models.store_settings import (
+from backend.domain.models.device import Device
+from backend.domain.models.store_settings import (
     DEFAULT_DEVICE_AUTH_DAYS,
     MAX_DEVICE_AUTH_DAYS,
     MIN_DEVICE_AUTH_DAYS,
     StoreSettings,
 )
-from backend_trade_manager.domain.models.user_session import SESSION_MAX_AGE, UserSession
+from backend.domain.models.user_session import SESSION_MAX_AGE, UserSession
 
 
 def test_session_idle_lock_unlock_and_expiry() -> None:

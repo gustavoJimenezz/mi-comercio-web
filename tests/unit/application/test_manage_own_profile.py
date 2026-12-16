@@ -5,12 +5,12 @@ from typing import Optional
 import bcrypt
 import pytest
 
-from backend_trade_manager.application.use_cases.authenticate_user import (
+from backend.application.use_cases.authenticate_user import (
     AuthenticationError,
     VerifyUserPin,
 )
-from backend_trade_manager.application.use_cases.manage_own_profile import UpdateOwnProfile
-from backend_trade_manager.domain.models.user import User, UserRole
+from backend.application.use_cases.manage_own_profile import UpdateOwnProfile
+from backend.domain.models.user import User, UserRole
 
 _HASH = bcrypt.hashpw(b"1234", bcrypt.gensalt(rounds=4)).decode("utf-8")
 
