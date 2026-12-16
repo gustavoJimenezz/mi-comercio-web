@@ -1,0 +1,74 @@
+.admin-panel {
+  height: 100%;
+  display: flex;
+  min-height: 0;
+}
+
+.admin-sidebar {
+  flex-shrink: 0;
+  width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 0;
+  background: var(--surface-card);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+}
+
+.admin-sidebar-item {
+  width: 100%;
+  padding: 10px 16px;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-left: 3px solid transparent;
+  font: inherit;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.admin-sidebar-item:hover { background: var(--surface-hover); color: var(--text-primary); }
+.admin-sidebar-item.active {
+  background: var(--primary-light);
+  border-left-color: var(--primary);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.admin-content {
+  flex: 1;
+  min-width: 0;
+  padding: 20px;
+  overflow: auto;
+}
+
+/* Submenú plegable («Gestor de datos») */
+.admin-sidebar-group { display: flex; flex-direction: column; gap: 2px; }
+.admin-sidebar-group-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 10px 16px;
+  background: transparent;
+  border: none;
+  border-left: 3px solid transparent;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.admin-sidebar-group-title:hover { background: var(--surface-hover); color: var(--text-primary); }
+.admin-sidebar-caret { font-size: 11px; }
+.admin-sidebar-group-items { display: flex; flex-direction: column; gap: 2px; }
+.admin-sidebar-item.nested { padding-left: 28px; }
+
+.admin-sidebar-footer {
+  margin-top: auto;
+  padding: 12px 16px 0;
+  border-top: 1px solid var(--border);
+}
+.admin-sidebar-footer .btn { width: 100%; }

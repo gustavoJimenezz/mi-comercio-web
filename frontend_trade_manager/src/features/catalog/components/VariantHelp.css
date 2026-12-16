@@ -1,0 +1,61 @@
+.variant-help {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--info-surface);
+  border: 1px solid var(--info-border);
+  border-radius: var(--radius-md);
+  color: var(--info-text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.variant-help-examples { display: flex; gap: 12px; flex-wrap: wrap; }
+
+/* Mini captura: imita la tabla de variantes en tamaño reducido. */
+.variant-help-shot {
+  flex: 1;
+  min-width: 220px;
+  margin: 0;
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 11px;
+}
+.variant-help-shot-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.variant-help-shot-kind {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--primary-light);
+  color: var(--primary);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.variant-help-shot-product { font-weight: 700; }
+
+.variant-help-shot-table { width: 100%; border-collapse: collapse; }
+.variant-help-shot-table th {
+  padding: 3px 8px;
+  text-align: left;
+  font-size: 10px;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+}
+.variant-help-shot-table td { padding: 3px 8px; border-bottom: 1px solid var(--surface); }
+.variant-help-shot-variant { font-weight: 700; color: var(--primary); }
+
+.variant-help-caption { padding: 4px 8px; background: var(--surface); color: var(--text-secondary); }

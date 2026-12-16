@@ -1,0 +1,52 @@
+.cash-history {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.cash-history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.cash-history-title { margin: 0; font-size: 20px; font-weight: 700; color: var(--text-primary); }
+
+.cash-history-filters { display: flex; align-items: center; gap: 8px; }
+.cash-history-date { width: 150px; }
+.cash-history-arrow { color: var(--text-secondary); }
+
+.cash-history-summary { display: flex; gap: 12px; }
+.cash-history-stat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.cash-history-stat-label { font-size: 11px; text-transform: uppercase; color: var(--text-secondary); }
+.cash-history-stat-value { font-size: 22px; font-weight: 800; color: var(--primary); }
+
+.cash-history-table-wrap {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  overflow: auto;
+}
+
+.cash-history-mono { font-family: ui-monospace, "Cascadia Mono", "Ubuntu Mono", monospace; }
+.cash-history-id { font-size: 11px; color: var(--text-secondary); }
+.cash-history-positive { color: var(--success); font-weight: 700; }
+.cash-history-negative { color: var(--danger); font-weight: 700; }
+
+.cash-history-row { cursor: pointer; }
+.cash-history-row:hover,
+.cash-history-row:focus-visible { background: var(--surface-hover); outline: none; }
+.cash-history-badge-open {
+  border-color: var(--warning);
+  background: var(--warning-light);
+  color: var(--warning);
+}

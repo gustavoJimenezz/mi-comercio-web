@@ -1,0 +1,80 @@
+.app-header {
+  flex-shrink: 0;
+  height: var(--header-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 20px;
+  background: var(--surface-card);
+  border-bottom: 1px solid var(--border);
+}
+
+.app-header-left,
+.app-header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.app-header-right { gap: 8px; }
+.app-header-sep { color: var(--text-hint); font-size: 10px; }
+
+.app-brand { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+.app-brand-tag {
+  font-family: ui-monospace, "Cascadia Mono", "Ubuntu Mono", monospace;
+  font-size: 18px;
+  color: var(--text-secondary);
+}
+.app-brand-title { font-size: 18px; font-weight: 800; color: var(--primary); letter-spacing: -0.3px; }
+
+.app-menu { position: relative; margin-left: 8px; }
+.app-menu-trigger {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.app-menu-trigger:hover,
+.app-menu-trigger[aria-expanded="true"] { background: var(--surface-hover); color: var(--primary); }
+
+.app-menu-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 160px;
+  padding: 4px;
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+  z-index: 20;
+}
+.app-menu-item {
+  width: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.app-menu-item:hover { background: var(--surface-hover); }
+.app-menu-item-danger { color: var(--danger); }
+.app-menu-item-danger:hover { background: var(--danger-light); }
+
+.app-content {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Badge del cajero con su avatar (el avatar ocupa el padding izquierdo). */
+.app-header-user { gap: 6px; padding-left: 3px; }

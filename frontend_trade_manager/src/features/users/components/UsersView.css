@@ -1,0 +1,35 @@
+/* Admin › Usuarios (mismo layout que las demás secciones del panel). */
+.users {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+.users-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.users-title { margin: 0; font-size: 20px; font-weight: 700; color: var(--text-primary); }
+.users-toolbar { display: flex; align-items: center; gap: 12px; }
+.users-toggle { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-secondary); cursor: pointer; }
+
+.users-table-wrap { flex: 1; min-height: 0; padding: 0; overflow: auto; }
+.users-name { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; }
+.users-self { font-weight: 400; color: var(--text-secondary); }
+.users-badge-admin { background: var(--primary-light); color: var(--primary); }
+.users-muted { color: var(--text-secondary); }
+.users-active { color: var(--success); font-weight: 600; }
+.users-row-inactive td { color: var(--text-hint); }
+.users-actions { width: 1%; white-space: nowrap; text-align: right; }
+.users-actions .btn + .btn { margin-left: 4px; }
+.users-footer { font-size: 12px; color: var(--text-secondary); }
+
+/* Formulario y confirmación. */
+.users-form { display: flex; flex-direction: column; gap: 12px; }
+.users-form-row { display: flex; gap: 12px; }
+.users-form-row .form-group { flex: 1; }
+.users-form-hint { margin: -4px 0 0; font-size: 12px; color: var(--text-secondary); }
+.users-form-idle { width: 120px; }
+.users-avatar-field { display: flex; align-items: center; gap: 16px; }
+.users-avatar-controls { display: flex; flex-direction: column; gap: 8px; }
+.users-avatar-buttons { display: flex; gap: 8px; }
+.users-avatar-controls .users-form-hint { margin: 0; }
+.users-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }

@@ -1,0 +1,20 @@
+.cash-close-hint { margin: 0 0 12px; font-size: 13px; color: var(--text-secondary); }
+
+.cash-close-list {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 12px;
+  margin: 0 0 14px;
+  font-size: 14px;
+}
+.cash-close-list dt { color: var(--text-secondary); }
+.cash-close-list dd { margin: 0; text-align: right; font-weight: 600; color: var(--text-primary); }
+.cash-close-list .cash-close-sub { padding-left: 12px; font-size: 12px; font-weight: 400; }
+.cash-close-list .cash-close-strong { font-size: 16px; font-weight: 700; }
+
+.cash-close-diff { margin: 0 0 12px; font-size: 14px; color: var(--text-secondary); }
+.cash-close-positive { color: var(--success); }
+.cash-close-negative { color: var(--danger); }
+
+.cash-close-actions { display: flex; gap: 8px; }
+.cash-close-actions .btn { flex: 1; }

@@ -1,0 +1,42 @@
+.login-screen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  background: var(--surface);
+}
+
+.login-box { width: 380px; }
+
+.login-brand { text-align: center; margin-bottom: 32px; }
+.login-brand-title {
+  font-size: 32px;
+  font-weight: 800;
+  color: var(--primary);
+  letter-spacing: -0.5px;
+}
+.login-brand-subtitle { font-size: 13px; color: var(--text-secondary); margin-top: 4px; }
+
+.login-card { box-shadow: 0 4px 24px rgba(79, 70, 229, 0.08); }
+
+.login-selected-user { display: flex; justify-content: center; margin-bottom: 16px; }
+
+.login-pin { font-size: 24px; letter-spacing: 10px; text-align: center; }
+
+.login-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.device-login-text { margin: 0 0 16px; color: var(--text-secondary); line-height: 1.5; }
+
+.supervisor-fields {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  margin: 12px 0;
+}
+.supervisor-fields legend { padding: 0 4px; }

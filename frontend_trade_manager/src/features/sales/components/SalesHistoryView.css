@@ -1,0 +1,94 @@
+.sales-history {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.sales-history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.sales-history-title { margin: 0; font-size: 20px; font-weight: 700; color: var(--text-primary); }
+.sales-history-date { width: 160px; }
+
+.sales-history-summary { display: flex; gap: 12px; }
+.sales-history-stat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.sales-history-stat-label { font-size: 11px; text-transform: uppercase; color: var(--text-secondary); }
+.sales-history-stat-value { font-size: 22px; font-weight: 800; color: var(--primary); }
+
+.sales-history-table-wrap {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  overflow: auto;
+}
+
+.sales-history-mono { font-family: ui-monospace, "Cascadia Mono", "Ubuntu Mono", monospace; }
+.sales-history-secondary { color: var(--text-secondary); }
+.sales-history-positive { color: var(--success); font-weight: 700; }
+.sales-history-negative { color: var(--danger); font-weight: 700; }
+.sales-history-total { color: var(--success); font-weight: 700; }
+.sales-history-toggle { font-size: 11px; white-space: nowrap; }
+
+.sales-history-row { cursor: pointer; }
+.sales-history-row:hover,
+.sales-history-row:focus-visible { background: var(--surface-hover); outline: none; }
+
+.sales-history-row-cancelled { opacity: 0.7; }
+.sales-history-row-cancelled .sales-history-strike { text-decoration: line-through; }
+.sales-history-row-cancelled .sales-history-total { color: var(--text-hint); }
+.sales-history-badge-cancelled {
+  margin-left: 8px;
+  border-color: var(--danger);
+  background: var(--danger-light);
+  color: var(--danger);
+}
+
+.sales-history-detail-row > td { padding: 0; }
+.sales-history-detail {
+  padding: 8px 16px 12px;
+  background: var(--primary-light);
+  border-bottom: 1px solid var(--border);
+}
+.sales-history-detail-cancelled { background: var(--danger-light); }
+
+.sales-history-items { width: 100%; border-collapse: collapse; font-size: 13px; }
+.sales-history-items th {
+  padding: 4px 8px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.sales-history-items td { padding: 4px 8px; border-top: 1px solid var(--border); }
+
+.sales-history-detail-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+.sales-history-payments {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.sales-history-note { font-size: 12px; color: var(--text-secondary); }
+
+.sales-history-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }

@@ -1,0 +1,53 @@
+.inventory {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.inventory-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.inventory-title { margin: 0; font-size: 20px; font-weight: 700; color: var(--text-primary); }
+.inventory-toolbar { display: flex; gap: 8px; }
+.inventory-search { width: 340px; }
+
+.inventory-table-wrap {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  overflow: auto;
+}
+/* Encabezado fijo pegado al borde: con `border-collapse: collapse` los bordes del `th` no
+   acompañan al sticky y dejan un hueco por donde se ven las filas; con `separate` sí. */
+.inventory-table-wrap .table { border-collapse: separate; border-spacing: 0; }
+.inventory-table-wrap .table th {
+  top: 0;
+  z-index: 1;
+  border-top: none;
+}
+.inventory-table-wrap .table td { border-bottom-color: var(--surface); }
+.inventory-table-wrap .table tr.inventory-group-end td,
+.inventory-table-wrap .table td[rowspan] { border-bottom-color: var(--border); }
+
+.inventory-product { font-weight: 600; vertical-align: top; }
+.inventory-mono { font-family: ui-monospace, "Cascadia Mono", "Ubuntu Mono", monospace; }
+.inventory-muted { color: var(--text-secondary); }
+.inventory-price { color: var(--primary); font-weight: 700; }
+.inventory-stock { font-weight: 700; white-space: nowrap; }
+.inventory-ok { color: var(--success); }
+.inventory-low { color: var(--danger); }
+.inventory-unit { font-size: 11px; font-weight: 400; color: var(--text-secondary); }
+
+.inventory-actions { vertical-align: top; white-space: nowrap; }
+.inventory-actions .btn + .btn { margin-left: 4px; }
+
+.inventory-footer { font-size: 12px; color: var(--text-secondary); }
+
+/* Acciones al pie de los modales del inventario (formulario y baja). */
+.inventory-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }

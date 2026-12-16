@@ -1,0 +1,28 @@
+.product-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+.product-form-scroll { min-height: 0; overflow: auto; }
+
+.product-form-row { display: flex; gap: 12px; }
+.product-form-name { flex: 2; }
+.product-form-category { flex: 1; }
+
+.product-form-variants-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.product-form-table td { padding: 4px; vertical-align: middle; }
+.product-form-table .input { padding: 5px 8px; font-size: 13px; }
+.product-form-num { width: 90px; text-align: right; }
+.product-form-unit { width: 72px; }
+.product-form-mono { font-family: ui-monospace, "Cascadia Mono", "Ubuntu Mono", monospace; }
+.product-form-price { background: var(--primary-light); color: var(--primary); font-weight: 700; }
+.product-form-stock { font-weight: 600; padding-right: 8px; }
+
+.product-form-hint { margin-top: 8px; font-size: 12px; color: var(--warning); }
