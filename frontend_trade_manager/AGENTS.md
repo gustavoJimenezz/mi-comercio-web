@@ -17,7 +17,7 @@ Todos se ejecutan desde `frontend_trade_manager/`.
 - TypeScript `strict`. Identificadores en inglés; textos de UI, comentarios y documentación en español.
 - Componentes en `PascalCase.tsx`, con su `.css` al lado. Hooks en `useX.ts` y servicios HTTP en `xService.ts`. Los helpers puros van en `lib/`.
 - Cada feature expone su API pública solo en `index.ts` y declara sus tipos en `types.ts`. Los tipos que comparten varios dominios van en `src/shared/types/`.
-- Estilos con las variables CSS de la paleta (`doc/plan-frontend-nuevo.md` §2): índigo `--primary`, verde `--success` para total y cobro, rojo `--danger` para acciones destructivas.
+- Estilos con las variables CSS de la paleta (`:root` de `src/index.css`): índigo `--primary`, verde `--success` para total y cobro, rojo `--danger` para acciones destructivas.
 - Montos y cantidades se manejan como `string` y se calculan con enteros escalados (`src/shared/lib/decimal.ts`). Las unidades fraccionables están en `src/shared/lib/units.ts`. Para fechas locales se usa `src/shared/lib/dates.ts`.
 - Errores: se muestra el `detail` del backend. Si es una lista (422), se formatean sus `msg`.
 
@@ -25,7 +25,6 @@ Todos se ejecutan desde `frontend_trade_manager/`.
 - Antes de tocar código, leer `docs/constitution.md` y la spec activa (`docs/specs/NNN-<nombre>/`).
 - Sin spec aprobada no hay código. Ante un requisito nuevo, actualizar primero `spec.md` y mostrar el diff.
 - Trabajar una sola tarea de `tasks.md` por vez y parar al terminarla.
-- No tocar `../frontend-backup/`: es solo referencia visual.
 - El backend se toca solo si la spec activa lo incluye (constitución §4), siguiendo el `CLAUDE.md` raíz. Si hace falta un endpoint que la spec no contempla, parar y avisar.
 - No agregar dependencias sin aprobación.
 - No hacer commits ni `git push` salvo pedido explícito.
@@ -35,11 +34,11 @@ Todos se ejecutan desde `frontend_trade_manager/`.
 - `docs/constitution.md`: principios innegociables.
 - `docs/README.md`: mapa de la documentación, flujo SDD, prompts por fase y lista de specs.
 - `../doc/architecture/API-CONTRACT.md`: contrato REST, del que salen los tipos TS.
-- `../doc/plan-frontend-nuevo.md`: paleta, aspecto y tabla de secciones con su estado.
-- `../doc/aspectos-tecnicos.md`: arquitectura general y esquema de datos.
+- `../doc/architecture/SCHEMA-DB.md`: esquema de datos.
+- `../doc/architecture/README_ESTRUCTURE_BACKEND.md`: estructura del backend.
 
 ## Al terminar cualquier tarea
 - `npm run typecheck` y `npm run build` en verde (y `poetry run pytest` si la tarea tocó backend).
 - Marcar la tarea como hecha en `tasks.md`.
-- Si cambió el estado de una sección, actualizar su fila en `../doc/plan-frontend-nuevo.md` §4.
+- Si cambió el estado de una spec, actualizar su fila en `docs/README.md` (sección «Specs»).
 - Si la tarea cambió endpoints, `../doc/architecture/API-CONTRACT.md` tiene que quedar actualizado.

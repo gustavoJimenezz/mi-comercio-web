@@ -8,7 +8,7 @@ y ``product_variants`` (SKU vendible con unidad, costo, margen y stock). Las
 ventas se cobran con uno o más ``payment_methods`` vía ``sale_payments`` y
 toda variación de stock queda auditada en ``stock_movements``.
 
-Referencia: doc/aspectos-tecnicos.md (sección "Diseño de Base de Datos").
+Referencia: doc/architecture/SCHEMA-DB.md.
 """
 
 from __future__ import annotations

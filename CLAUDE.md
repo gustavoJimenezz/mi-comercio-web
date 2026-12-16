@@ -8,12 +8,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Rol:** Actuar como Ingeniero de Software Senior y Arquitecto de Soluciones.
 - **Salida:** Sin introducciones ni explicaciones innecesarias. Si una tarea es ambigua, hacer preguntas aclaratorias antes de generar código. Usar bloques de código con el lenguaje especificado.
 - **Enfoque:** Antes de escribir código complejo, explicar brevemente el enfoque a tomar.
-- **Coherencia documental:** Todo lo que se implemente debe ser coherente con `doc/aspectos-tecnicos.md` (arquitectura y esquema), `doc/architecture/API-CONTRACT.md` (contrato REST) y `doc/plan-frontend-nuevo.md` (frontend nuevo). Ante cualquier contradicción entre una instrucción puntual y la documentación, consultar al usuario antes de proceder.
+- **Coherencia documental:** Todo lo que se implemente debe ser coherente con `doc/architecture/` (`API-CONTRACT.md` contrato REST, `SCHEMA-DB.md` esquema, `README_ESTRUCTURE_BACKEND.md` backend) y con las specs del frontend. Ante cualquier contradicción entre una instrucción puntual y la documentación, consultar al usuario antes de proceder.
 - **SDD en el frontend:** `frontend_trade_manager/` se desarrolla con Spec-Driven Development (spec-anchored). Rigen `frontend_trade_manager/AGENTS.md`, `frontend_trade_manager/docs/constitution.md` y las specs de `frontend_trade_manager/docs/specs/NNN-<nombre>/`.
 
 ## Project Overview
 
-Sistema POS (Point-of-Sale) genérico para comercios minoristas en Argentina (kiosco, almacén, verdulería, fiambrería, ferretería, indumentaria, etc.). Aplicación web (FastAPI + React) desplegada en un servidor central con MariaDB como única base de datos, soporte multi-terminal y seguimiento de historial de precios ante inflación. El catálogo se modela como `products` (ficha) + `product_variants` (SKU vendible con unidad, costo, margen y stock); `store_settings.business_mode` (SIMPLE | VARIANTS | WEIGHTED) solo adapta la presentación del POS. Esquema completo en `doc/aspectos-tecnicos.md`.
+Sistema POS (Point-of-Sale) genérico para comercios minoristas en Argentina (kiosco, almacén, verdulería, fiambrería, ferretería, indumentaria, etc.). Aplicación web (FastAPI + React) desplegada en un servidor central con MariaDB como única base de datos, soporte multi-terminal y seguimiento de historial de precios ante inflación. El catálogo se modela como `products` (ficha) + `product_variants` (SKU vendible con unidad, costo, margen y stock); `store_settings.business_mode` (SIMPLE | VARIANTS | WEIGHTED) solo adapta la presentación del POS. Esquema completo en `doc/architecture/SCHEMA-DB.md`.
 
 ## Stack Tecnológico
 
@@ -45,7 +45,6 @@ backend_trade_manager/
 web_main.py              # Punto de entrada (uvicorn)
 alembic/                 # Migraciones de DB
 frontend_trade_manager/  # SPA React + TS (nueva, en construcción)
-frontend-backup/         # Frontend anterior: SOLO referencia visual y funcional, no se modifica
 tests/                   # Vacío: se reescribirá con tests de endpoints
 ```
 
@@ -79,8 +78,8 @@ tests/                   # Vacío: se reescribirá con tests de endpoints
 - El mapeo ORM es **imperativo** en `infrastructure/persistence/`, nunca en las clases de dominio.
 
 ### Frontend (React + TypeScript)
-- **Referencia:** `frontend-backup/` define el aspecto y las secciones a replicar; no se edita. Plan en `doc/plan-frontend-nuevo.md`.
-- **Estilos:** variables CSS de la paleta documentada (índigo `#4f46e5` como primario, verde `#059669` para total/cobro, rojo `#dc2626` para acciones destructivas). Sin librerías de UI.
+- **Referencia:** las specs de `frontend_trade_manager/docs/specs/` definen el comportamiento; su estado está en `frontend_trade_manager/docs/README.md`.
+- **Estilos:** variables CSS de la paleta (`frontend_trade_manager/src/index.css`) (índigo `#4f46e5` como primario, verde `#059669` para total/cobro, rojo `#dc2626` para acciones destructivas). Sin librerías de UI.
 - **Contrato:** los tipos TS se derivan de `doc/architecture/API-CONTRACT.md`. Cada feature declara los suyos en `features/<feature>/types.ts`; los usados por más de un dominio van en `shared/types/`. Un mismo contrato nunca se define dos veces.
 - **Números:** montos y cantidades viajan como `string`. Nunca `parseFloat` para dinero: usar enteros escalados (centavos / milésimas) con redondeo HALF_UP idéntico al servidor (subtotal por línea redondeado, total = suma de subtotales).
 - **Variantes y unidades:** el POS opera sobre `variant_id`; las unidades fraccionables (KG, GR, LT, ML, MT, CM, M2) admiten 3 decimales. `business_mode` solo cambia la presentación.
@@ -155,5 +154,5 @@ npm test           # vitest
 |------|--------|
 | Backend genérico multi-rubro (dominio, MariaDB, API) | Hecho |
 | Contrato de API (`doc/architecture/API-CONTRACT.md`) | Hecho |
-| Frontend nuevo React + TS (`doc/plan-frontend-nuevo.md`) | En curso |
+| Frontend nuevo React + TS (`frontend_trade_manager/docs/README.md`) | En curso |
 | Tests de endpoints | Pendiente |

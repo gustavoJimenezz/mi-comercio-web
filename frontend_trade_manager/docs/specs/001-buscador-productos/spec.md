@@ -1,6 +1,6 @@
 # Spec 001 — Buscador de productos del POS
 
-> Retroactiva: la feature ya está entregada. Fuente: `doc/architecture/BUSCADOR-PRODUCTOS.md` (se conserva como registro histórico).
+> Retroactiva: la feature ya está entregada. Fuente: `doc/architecture/BUSCADOR-PRODUCTOS.md`.
 
 ## Contexto y objetivo
 En la pantalla de venta (F1), el cajero tiene que encontrar rápido la variante que va a vender. A veces escanea el código de barras y a veces escribe el nombre, la presentación o la categoría, con errores de tipeo o sin acentos. Esta feature da un buscador único que tolera esos errores y nunca bloquea el input, para que el lector de barras no pierda caracteres mientras se espera al servidor. Incluye backend (búsqueda y ranking) y frontend (constitución §4). Contrato: `doc/architecture/API-CONTRACT.md`, `GET /api/products/search` y `GET /api/products/barcode/{code}`.

@@ -1,6 +1,6 @@
 # Spec 012 — Editar mi perfil
 
-> Retroactiva: la feature ya está entregada (commits `aad3c45` y `8aa9b9c`). Fuente: `doc/SDD/EDITAR-MI-PERFIL.md` (se conserva como registro histórico).
+> Retroactiva: la feature ya está entregada (commits `aad3c45` y `8aa9b9c`). Fuente: `doc/SDD/EDITAR-MI-PERFIL.md` (eliminada; queda en el historial de git).
 
 ## Contexto y objetivo
 Hasta esta feature, solo un administrador podía cambiar la foto, el nombre, el bloqueo de pantalla o el PIN de un usuario, desde Administración › Usuarios (spec 010). Un empleado no podía cambiar ni su propio PIN. Esta feature permite que cualquier usuario, admin u operador, edite su propio perfil desde el menú del engranaje del header, con la opción «Editar mi perfil». Para entrar al perfil hay que confirmar el PIN actual, y el servidor lo vuelve a verificar en cada guardado. Además, cada usuario puede desactivar su propio bloqueo por inactividad. Incluye backend y frontend (constitución §4). Contrato: `doc/architecture/API-CONTRACT.md` §2, «Perfil propio».

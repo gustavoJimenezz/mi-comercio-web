@@ -1,6 +1,6 @@
 # Spec 004 — Historial de caja en el panel de administración
 
-> Retroactiva: la feature ya está entregada. Fuente: `doc/HISTORIAL-DE-CAJA-EN-PANEL-ADMIN.md` (se conserva como registro histórico).
+> Retroactiva: la feature ya está entregada. Fuente: `doc/HISTORIAL-DE-CAJA-EN-PANEL-ADMIN.md` (eliminada; queda en el historial de git).
 
 ## Contexto y objetivo
 El administrador necesita revisar las cajas de un período, ver cuánto se vendió y cuánto se ganó, y abrir el detalle de cualquier caja para controlar el arqueo. Esta feature agregó el menú lateral del panel de administración y, como primera sección, el Historial de caja conectado a la API. No cambia el backend. Contrato: `doc/architecture/API-CONTRACT.md` §5 (`GET /api/cash/history`, `GET /api/cash/movements/{id}`).

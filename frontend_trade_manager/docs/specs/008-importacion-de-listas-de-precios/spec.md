@@ -1,6 +1,6 @@
 # Spec 008 — Importación de listas de precios
 
-> Retroactiva: la feature ya está entregada. Fuente: `doc/IMPORTACION-DE-LISTAS-DE-PRECIOS.md` (se conserva como registro histórico).
+> Retroactiva: la feature ya está entregada. Fuente: `doc/IMPORTACION-DE-LISTAS-DE-PRECIOS.md` (eliminada; queda en el historial de git).
 
 ## Contexto y objetivo
 El comercio recibe listas de proveedores en Excel o CSV y necesita cargar o actualizar muchos productos de una vez, respetando el precio de venta que trae la planilla. Esta feature suma la sección «Importar lista» al panel de administración. Tiene una guía de formato, reconoce las columnas solas, importa en segundo plano y muestra un resultado con los errores y advertencias por fila. Incluye backend (precio de venta, advertencias y saltos de filas vacías) y frontend (constitución §4). Contrato: `doc/architecture/API-CONTRACT.md` §11.

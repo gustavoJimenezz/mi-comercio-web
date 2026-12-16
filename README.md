@@ -24,7 +24,6 @@ backend_trade_manager/    # Backend Python (arquitectura hexagonal)
 │   ├── application/      #   Casos de uso
 │   └── infrastructure/   #   Persistencia MariaDB, importadores y API web (FastAPI)
 frontend_trade_manager/   # Frontend nuevo: React 18 + TypeScript + Vite (en construcción)
-frontend-backup/          # Frontend anterior: solo referencia visual y funcional
 alembic/                  # Migraciones de la base de datos (esquema base 0001_generic)
 doc/                      # Documentación técnica
 web_main.py               # Punto de entrada del backend (uvicorn)
@@ -35,11 +34,10 @@ docker-compose.yml        # MariaDB para desarrollo
 
 | Documento | Contenido |
 |-----------|-----------|
-| [`doc/aspectos-tecnicos.md`](doc/aspectos-tecnicos.md) | Arquitectura, esquema de base de datos (ER) y reglas de negocio |
 | [`doc/architecture/API-CONTRACT.md`](doc/architecture/API-CONTRACT.md) | Contrato de la API REST: endpoints, formatos y errores |
 | [`doc/architecture/SCHEMA-DB.md`](doc/architecture/SCHEMA-DB.md) | Descripción de las tablas |
 | [`doc/architecture/README_ESTRUCTURE_BACKEND.md`](doc/architecture/README_ESTRUCTURE_BACKEND.md) | Estructura del backend |
-| [`doc/plan-frontend-nuevo.md`](doc/plan-frontend-nuevo.md) | Plan del frontend nuevo: paleta, aspecto y secciones |
+| [`frontend_trade_manager/docs/README.md`](frontend_trade_manager/docs/README.md) | Frontend: flujo SDD, specs y su estado |
 
 La documentación interactiva de la API (OpenAPI) queda en `http://localhost:8000/api/docs` con el backend levantado.
 

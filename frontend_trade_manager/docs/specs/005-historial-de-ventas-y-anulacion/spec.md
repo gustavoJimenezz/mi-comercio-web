@@ -1,6 +1,6 @@
 # Spec 005 — Historial de ventas y anulación
 
-> Retroactiva: la feature ya está entregada. Fuente: `doc/HISTORIAL-DE-VENTAS-Y-ANULACION.md` (se conserva como registro histórico). La autorización de supervisor al anular se agregó después (spec 009, `doc/plan-frontend-nuevo.md` §4).
+> Retroactiva: la feature ya está entregada. Fuente: `doc/HISTORIAL-DE-VENTAS-Y-ANULACION.md` (eliminada; queda en el historial de git). La autorización de supervisor al anular se agregó después (spec 009).
 
 ## Contexto y objetivo
 Hace falta revisar las ventas de un día con sus productos y pagos, y anular una venta mal cargada sin descuadrar las cajas ya cerradas. Esta feature suma la sección Historial de ventas al panel de administración y permite anular solo las ventas de la caja abierta, así el cierre ya no las cuenta. Incluye backend (constitución §4): la regla de la caja abierta y el campo `cash_close_id` en cada venta. Contrato: `doc/architecture/API-CONTRACT.md` §4 (`GET /api/sales?date=`) y §10 (`POST /api/sales/{id}/cancel`).

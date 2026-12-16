@@ -1,6 +1,6 @@
 """Casos de uso: alta, modificación y baja lógica de usuarios del POS.
 
-Reglas (``doc/SDD/ABM-DE-USUARIOS.md``):
+Reglas (spec ``frontend_trade_manager/docs/specs/010-abm-de-usuarios``):
 - El nombre no se repite entre usuarios activos (en el login se elige por nombre).
 - El PIN es de 4 dígitos y se guarda solo como hash bcrypt.
 - Siempre queda al menos un administrador activo, y un admin no puede darse

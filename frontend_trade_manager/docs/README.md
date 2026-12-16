@@ -15,12 +15,11 @@ Constitución → Contexto del agente → Spec → Clarificación → Plan → T
 | Plantilla de spec | `templates/spec.md` | Base para cada `specs/NNN-<nombre>/spec.md` |
 | Specs | `specs/NNN-<nombre>/` | `spec.md` (QUÉ y POR QUÉ, RF en EARS), `plan.md` (CÓMO), `tasks.md` (solo si hay trabajo pendiente) |
 | Contrato REST | `../../doc/architecture/API-CONTRACT.md` | Fuente de los tipos TS. Si una spec cambia endpoints, se actualiza antes que el frontend |
-| Paleta, aspecto y backlog | `../../doc/plan-frontend-nuevo.md` | §2-3: aspecto. §4: secciones con su estado |
-| Arquitectura general | `../../doc/aspectos-tecnicos.md` | Topología, esquema y reglas de negocio |
-| Regla de caja abierta | `../../doc/sesion-caja-estado-abierto-cerrado.md` | Única fuente para saber si la caja está abierta |
-| Referencia visual | `../../frontend-backup/` | Solo lectura |
+| Paleta | `../src/index.css` (`:root`) | Variables CSS de colores y superficies |
+| Esquema y backend | `../../doc/architecture/SCHEMA-DB.md`, `../../doc/architecture/README_ESTRUCTURE_BACKEND.md` | Tablas y estructura del backend |
+| Regla de caja abierta | `specs/002-cobro-y-apertura-de-caja/spec.md` | La caja está abierta si y solo si `cash_closes.closed_at IS NULL` |
 
-Los documentos narrativos de `../../doc/` (`COBRO-Y-APERTURA-DE-CAJA.md`, `USUARIOS-EN-PANEL-ADMIN.md`, etc.) y los de `../../doc/SDD/` se conservan como registro histórico. Para el frontend, la fuente de verdad son las specs de esta carpeta.
+Los documentos narrativos de origen de las specs (`doc/*.md`, `doc/SDD/`) se eliminaron; quedan en el historial de git. Para el frontend, la fuente de verdad son las specs de esta carpeta.
 
 ## Specs
 

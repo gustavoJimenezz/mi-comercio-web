@@ -1,6 +1,6 @@
 # Spec 009 — Panel de administración filtrado por rol
 
-> Retroactiva: la feature ya está entregada. Fuente: `doc/PANEL-ADMIN-POR-ROL.md` (se conserva como registro histórico). Incluye el menú plano para el operador (commit `1b45353`), posterior al documento.
+> Retroactiva: la feature ya está entregada. Fuente: `doc/PANEL-ADMIN-POR-ROL.md` (eliminada; queda en el historial de git). Incluye el menú plano para el operador (commit `1b45353`), posterior al documento.
 
 ## Contexto y objetivo
 El panel de administración era exclusivo del admin, y había que ingresar con usuario y PIN para abrirlo. Pero el operador también necesita consultar el inventario, reponer stock y revisar los historiales. Esta feature abre el panel a cualquier usuario con sesión y muestra en el menú lateral solo las secciones de su rol. El operador puede pasar la sesión a un admin cuando lo necesita. Incluye backend (permiso de reposición para el operador y la corrección del alta de usuarios) y frontend (constitución §4).

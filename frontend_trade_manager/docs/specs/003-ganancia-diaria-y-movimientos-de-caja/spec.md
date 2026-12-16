@@ -1,6 +1,6 @@
 # Spec 003 — Ganancia diaria y tipos de movimiento de caja
 
-> Retroactiva y parcial: el backend está entregado y el frontend está pendiente (ver `tasks.md`). Fuente: `doc/GANANCIA-DIARIA-Y-MOVIMIENTOS-DE-CAJA.md` (se conserva como registro histórico). Los RF de frontend («Ganancia por día») salen de `doc/plan-frontend-nuevo.md` §4 y del contrato.
+> Retroactiva y parcial: el backend está entregado y el frontend está pendiente (ver `tasks.md`). Fuente: `doc/GANANCIA-DIARIA-Y-MOVIMIENTOS-DE-CAJA.md` (eliminada; queda en el historial de git). Los RF de frontend («Ganancia por día») salen del backlog de frontend (hoy eliminado) y del contrato.
 
 ## Contexto y objetivo
 El dueño necesita saber cuánto ganó realmente, y para eso hay que separar los gastos del comercio de sus retiros y de los pagos a proveedores. Esta feature tipifica los movimientos manuales de caja (`INCOME`, `EXPENSE`, `WITHDRAWAL`, `SUPPLIER_PAYMENT`), suma la ganancia neta a la rentabilidad, al cierre y al historial, y agrega un reporte de ganancia por día calendario. Contrato: `doc/architecture/API-CONTRACT.md` §5 (`POST /api/cash/movements`, `GET /api/cash/movements/{id}`) y `GET /api/reports/profit`.

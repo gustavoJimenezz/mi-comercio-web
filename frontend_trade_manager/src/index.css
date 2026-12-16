@@ -1,6 +1,6 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-/* Paleta (doc/plan-frontend-nuevo.md §2) */
+/* Paleta */
 :root {
   --surface: #f9fafb;
   --surface-card: #ffffff;
@@ -57,7 +57,7 @@ body {
   flex-direction: column;
 }
 
-/* ===== BASE UI (clases compartidas, tomadas de frontend-backup) ===== */
+/* ===== BASE UI (clases compartidas) ===== */
 .btn {
   padding: 7px 16px;
   border: none;
