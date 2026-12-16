@@ -1,10 +1,11 @@
 /**
  * Panel principal de venta (F1).
  * Columna izquierda: buscador, carrito e historial del día. Columna derecha: resumen y acciones.
- * F10 abre "Consultar precio"; F12 / F4 abren el cobro si hay productos en el carrito.
- * El botón "Cerrar caja" abre su confirmación (sin atajo).
- * Los atajos se ignoran mientras haya un modal abierto (propio o externo, vía `shortcutsEnabled`)
- * o la caja esté cerrada.
+ * Al pie, a todo el ancho, el aviso con la descripción de los atajos.
+ * F2 abre "Consultar precio"; F4 abre el cobro si hay productos en el carrito; F9 abre el cierre de caja
+ * o, con la caja cerrada y la apertura descartada, vuelve a pedirla (igual que el botón "Abrir caja").
+ * Los atajos se ignoran mientras haya un modal abierto (propio o externo, vía `shortcutsEnabled`).
+ * Con la caja cerrada, F2 y F4 no hacen nada.
  */
 
 import { useCallback, useEffect, useState } from 'react'
@@ -19,6 +20,7 @@ import { ProductSearch } from './ProductSearch'
 import { RecentSales } from './RecentSales'
 import { SaleActions } from './SaleActions'
 import { SaleSummary } from './SaleSummary'
+import { ShortcutsHint } from './ShortcutsHint'
 import { focusSearchInput } from '../lib/searchFocus'
 import './SalesPanel.css'
 
@@ -36,6 +38,9 @@ export function SalesPanel({ shortcutsEnabled = true }: SalesPanelProps) {
   const [toast, setToast] = useState('')
   const hasItems = useCartStore((s) => s.items.length > 0)
   const cashOpen = useCashStore((s) => s.state?.is_open ?? false)
+  const cashReady = useCashStore((s) => s.status === 'ready')
+  const openPromptDismissed = useCashStore((s) => s.openPromptDismissed)
+  const refreshCash = useCashStore((s) => s.refresh)
 
   const closeModal = useCallback(() => setModal('none'), [])
   const openPriceCheck = useCallback(() => setModal('priceCheck'), [])
@@ -57,21 +62,25 @@ export function SalesPanel({ shortcutsEnabled = true }: SalesPanelProps) {
   }, [toast])
 
   useEffect(() => {
-    if (!shortcutsEnabled || modal !== 'none' || !cashOpen) return
+    if (!shortcutsEnabled || modal !== 'none') return
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'F10') {
-        // Evita que el navegador active su barra de menú.
-        e.preventDefault()
-        setModal('priceCheck')
-      } else if (e.key === 'F12' || e.key === 'F4') {
-        // Evita las herramientas de desarrollo (F12) y la barra de direcciones (F4).
-        e.preventDefault()
-        if (hasItems) setModal('checkout')
+      if (e.key !== 'F2' && e.key !== 'F4' && e.key !== 'F9') return
+      // Evita la acción por defecto del navegador para estas teclas.
+      e.preventDefault()
+      if (e.key === 'F2') {
+        if (cashOpen) setModal('priceCheck')
+      } else if (e.key === 'F4') {
+        if (cashOpen && hasItems) setModal('checkout')
+      } else if (cashOpen) {
+        setModal('closeCash')
+      } else if (cashReady && openPromptDismissed) {
+        // Solo si la apertura fue descartada: mientras está en pantalla, no se duplica la consulta.
+        void refreshCash()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [shortcutsEnabled, modal, cashOpen, hasItems])
+  }, [shortcutsEnabled, modal, cashOpen, cashReady, openPromptDismissed, refreshCash, hasItems])
 
   return (
     <div className="sales-panel">
@@ -85,6 +94,7 @@ export function SalesPanel({ shortcutsEnabled = true }: SalesPanelProps) {
         {toast && <p className="msg msg-success sales-toast" role="status">{toast}</p>}
         <SaleActions onPriceCheck={openPriceCheck} onCheckout={openCheckout} onCloseCash={openCloseCash} />
       </aside>
+      <ShortcutsHint />
       {modal === 'priceCheck' && <PriceCheckModal onClose={closeModal} />}
       {modal === 'checkout' && <CheckoutModal onClose={closeModal} onSuccess={handleSaleDone} />}
       {modal === 'closeCash' && <CloseCashModal onClose={closeModal} hasPendingItems={hasItems} />}

@@ -1,5 +1,5 @@
 /**
- * Modal "Consultar precio" (F10): buscador en tiempo real con tabla de resultados.
+ * Modal "Consultar precio" (F2): buscador en tiempo real con tabla de resultados.
  * Solo consulta (no modifica el carrito). Al cerrar, el foco vuelve al buscador principal.
  */
 

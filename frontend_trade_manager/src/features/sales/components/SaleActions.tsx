@@ -1,5 +1,5 @@
 /**
- * Acciones de la venta: consultar precio (F10), cobrar (F12 / F4) y cerrar caja (sin atajo).
+ * Acciones de la venta: consultar precio (F2), cobrar (F4) y cerrar o abrir caja (F9).
  * "Cobrar" se habilita solo cuando hay productos en el carrito. Si no hay caja abierta (el usuario
  * cerró la apertura sin abrirla), "Cerrar caja" pasa a ser "Abrir caja" y vuelve a mostrar la apertura.
  */
@@ -36,7 +36,7 @@ export function SaleActions({ onPriceCheck, onCheckout, onCloseCash }: SaleActio
           <path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
           <circle cx="7" cy="7" r="1.5" />
         </svg>
-        [F10] Consultar precio
+        [F2] Consultar precio
       </button>
       <button
         type="button"
@@ -44,7 +44,7 @@ export function SaleActions({ onPriceCheck, onCheckout, onCloseCash }: SaleActio
         disabled={!hasItems}
         onClick={onCheckout}
       >
-        [F12] Cobrar
+        [F4] Cobrar
       </button>
       <p className="sales-actions-hint">(Abre el modal para finalizar o cancelar la compra)</p>
       {cashOpen ? (
@@ -54,7 +54,7 @@ export function SaleActions({ onPriceCheck, onCheckout, onCloseCash }: SaleActio
           onMouseDown={(e) => e.preventDefault()}
           onClick={onCloseCash}
         >
-          Cerrar caja
+          [F9] Cerrar caja
         </button>
       ) : (
         <button
@@ -62,7 +62,7 @@ export function SaleActions({ onPriceCheck, onCheckout, onCloseCash }: SaleActio
           className="btn btn-primary btn-full sales-close-cash-btn"
           onClick={() => void refreshCash()}
         >
-          Abrir caja
+          [F9] Abrir caja
         </button>
       )}
     </section>

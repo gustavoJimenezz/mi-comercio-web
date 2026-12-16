@@ -39,7 +39,7 @@ Los documentos narrativos de `../../doc/` (`COBRO-Y-APERTURA-DE-CAJA.md`, `USUAR
 | `011-avatar-de-usuario` | `doc/AVATAR-DE-USUARIO.md` | Convertida (spec + plan) |
 | `012-editar-mi-perfil` | `doc/SDD/EDITAR-MI-PERFIL.md` | Convertida (spec + plan) |
 
-Hay secciones ya entregadas que no tienen documento de origen ni spec: Inventario con variantes, Reponer stock, Cierre de caja y Consultar precio (F10). Se documentan con su spec si se modifican.
+Hay secciones ya entregadas que no tienen documento de origen ni spec: Inventario con variantes, Reponer stock, Cierre de caja y Consultar precio. Se documentan con su spec si se modifican. Los atajos del panel de venta (F2 Consultar precio, F4 Cobrar y F9 Cerrar/Abrir caja) y su aviso al pie están en la spec `002`.
 
 Las secciones del backlog que todavía no tienen documento (venta con variantes, calendario, editar stock, medios de pago, configuración, stock bajo, etc.) tendrán su spec cuando se encaren. La próxima spec nueva será la `013`.
 

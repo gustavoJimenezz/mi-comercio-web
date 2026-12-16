@@ -86,7 +86,7 @@ tests/                   # Vacío: se reescribirá con tests de endpoints
 - **Variantes y unidades:** el POS opera sobre `variant_id`; las unidades fraccionables (KG, GR, LT, ML, MT, CM, M2) admiten 3 decimales. `business_mode` solo cambia la presentación.
 - **Pagos:** medios de pago desde `GET /api/payment-methods` (nunca hardcodeados); `payments[]` debe sumar exactamente el total; el vuelto se calcula en el cliente y no se envía.
 - **Stock:** nunca se edita por `PUT`; reposición y ajustes vía `POST /api/variants/{id}/stock-movements`.
-- **Keyboard-first:** atajos F1-F12 como interfaz primaria (F1 venta, F4/F12 cobrar, F5 inventario, F7 reponer stock, F8 historial de ventas, F9 importar, F10 consultar precio; caja y editar stock sin atajo asignado); Enter/Esc en modales.
+- **Keyboard-first:** atajos F1-F12 como interfaz primaria (F1 venta, F2 consultar precio, F4 cobrar, F5 inventario, F7 reponer stock, F8 historial de ventas, F9 abrir/cerrar caja; importar lista y editar stock sin atajo asignado; F10 y F12 no se usan porque el navegador los ocupa); Enter/Esc en modales.
 - **Fechas:** usar fecha local (no `toISOString()`, que es UTC).
 - **Errores:** mostrar `detail` del backend; si es una lista (422 de Pydantic), formatear sus `msg`.
 - `node_modules/` y `dist/` no se versionan.

@@ -1,4 +1,4 @@
-# Spec 002 — Cobro de ventas (F12 / F4) y apertura de caja
+# Spec 002 — Cobro de ventas (F4) y apertura de caja
 
 > Retroactiva: la feature ya está entregada. Fuentes: `doc/COBRO-Y-APERTURA-DE-CAJA.md` y la regla de `doc/sesion-caja-estado-abierto-cerrado.md` (se conservan como registro histórico).
 
@@ -9,9 +9,11 @@ El botón «Cobrar» del panel de venta no hacía nada, y para vender hace falta
 - **Cajero** (cualquier rol con sesión).
 
 ## Historias de usuario
-- H1: Como cajero quiero cobrar con el teclado (F12 o F4, Enter) para atender rápido.
+- H1: Como cajero quiero cobrar con el teclado (F4, Enter) para atender rápido.
 - H2: Como cajero quiero ver el vuelto mientras escribo cuánto me entregaron, para no calcularlo a mano.
 - H3: Como cajero quiero que el sistema me pida abrir la caja antes de vender, para que el arqueo cierre.
+- H4: Como cajero quiero consultar precios y abrir o cerrar la caja con el teclado (F2 y F9), con teclas que el navegador no use, para no depender del mouse.
+- H5: Como cajero quiero ver al pie del panel qué hace cada atajo, para no tener que memorizarlos.
 
 ## Requisitos funcionales (criterios de aceptación en EARS)
 
@@ -21,15 +23,15 @@ El botón «Cobrar» del panel de venta no hacía nada, y para vender hace falta
 - RF-3: SI el monto inicial no es un número válido con hasta 2 decimales, ENTONCES EL SISTEMA mostrará «Monto inválido (hasta 2 decimales).» y no permitirá abrir.
 - RF-4: CUANDO el usuario confirme con Enter, EL SISTEMA abrirá la caja con ese monto y cerrará el modal.
 - RF-5: CUANDO el usuario cierre la apertura con la «×» o con Esc, EL SISTEMA cerrará el modal sin abrir la caja.
-- RF-6: MIENTRAS no haya caja abierta, EL SISTEMA reemplazará «Cerrar caja» por «Abrir caja», que vuelve a consultar el estado y muestra la apertura si sigue cerrada.
-- RF-7: MIENTRAS no haya caja abierta, EL SISTEMA ignorará los atajos del panel de venta (F10, F12, F4).
+- RF-6: MIENTRAS no haya caja abierta, EL SISTEMA reemplazará «[F9] Cerrar caja» por «[F9] Abrir caja», que vuelve a consultar el estado y muestra la apertura si sigue cerrada.
+- RF-7: MIENTRAS no haya caja abierta, EL SISTEMA ignorará los atajos F2 y F4 del panel de venta. F9 sigue activo como «Abrir caja» (RF-27).
 - RF-8: EL SISTEMA volverá a pedir la apertura al volver al panel de venta o al intentar cobrar sin caja (409).
 - RF-9: SI no se puede consultar el estado de la caja, ENTONCES EL SISTEMA mostrará un aviso que no se puede cerrar, con el botón «Reintentar».
 - RF-10: EL SISTEMA mostrará en el header «Caja abierta · desde HH:MM», «Caja cerrada» o «Caja: —» mientras no conozca el estado.
 
 ### Cobro
-- RF-11: CUANDO el cajero pulse F12, F4 o «Cobrar» con productos en el carrito, EL SISTEMA abrirá el modal «Confirmar venta» con el total a cobrar.
-- RF-12: MIENTRAS el carrito esté vacío, EL SISTEMA deshabilitará «Cobrar» e ignorará F12 y F4.
+- RF-11: CUANDO el cajero pulse F4 o «Cobrar» con productos en el carrito, EL SISTEMA abrirá el modal «Confirmar venta» con el total a cobrar.
+- RF-12: MIENTRAS el carrito esté vacío, EL SISTEMA deshabilitará «Cobrar» e ignorará F4.
 - RF-13: EL SISTEMA cargará los medios de pago desde la API y preseleccionará Efectivo (código `CASH`), o el primero si no hay Efectivo activo.
 - RF-14: MIENTRAS el modal esté abierto, EL SISTEMA cambiará el medio de pago con ↑/↓, en forma circular.
 - RF-15: SI no se pueden cargar los medios de pago, ENTONCES EL SISTEMA mostrará el error con el botón «Reintentar».
@@ -43,6 +45,13 @@ El botón «Cobrar» del panel de venta no hacía nada, y para vender hace falta
 - RF-23: CUANDO el cajero pulse Esc o «Cancelar», EL SISTEMA cerrará el modal sin tocar el carrito y devolverá el foco al buscador.
 - RF-24: MIENTRAS la venta se está registrando, EL SISTEMA no permitirá cerrar el modal ni confirmar dos veces.
 
+### Atajos del panel de venta
+- RF-25: CUANDO el cajero pulse F2 con la caja abierta y sin un modal abierto, EL SISTEMA abrirá «Consultar precio».
+- RF-26: CUANDO el cajero pulse F9 con la caja abierta y sin un modal abierto, EL SISTEMA abrirá la confirmación de cierre de caja, igual que el botón «[F9] Cerrar caja».
+- RF-27: CUANDO el cajero pulse F9 con la caja cerrada y la apertura descartada, EL SISTEMA hará lo mismo que «[F9] Abrir caja». MIENTRAS la apertura o el aviso de error de caja estén en pantalla, EL SISTEMA ignorará F9.
+- RF-28: EL SISTEMA mostrará al pie del panel de venta, a todo el ancho, un aviso con cada atajo (F2, F4, F9) y una descripción de lo que hace. El texto de F9 dirá «Cerrar caja» o «Abrir caja» según el estado de la caja.
+- RF-29: CUANDO el cajero pulse F2, F4 o F9 en el panel de venta, EL SISTEMA evitará la acción por defecto del navegador. F10 y F12 dejan de ser atajos del panel.
+
 ## Requisitos no funcionales
 - Dinero exacto (constitución §6): total, entregado y vuelto se calculan en centavos con enteros escalados, sin `parseFloat`.
 - El precio y el costo que quedan registrados los fija el servidor al vender (`price_at_sale`, `cost_at_sale`).
@@ -53,6 +62,8 @@ El botón «Cobrar» del panel de venta no hacía nada, y para vender hace falta
 - Alguien cierra la caja desde otra terminal en medio del turno: el siguiente cobro recibe 409 y vuelve la apertura (RF-22).
 - Monto entregado con coma o con letras: se considera inválido y aparece «Monto insuficiente» (RF-17).
 - No hay ningún medio de pago con código `CASH` activo: se preselecciona el primero (RF-13).
+- F9 mientras la apertura está en pantalla: no hace nada, para no duplicar la consulta del estado (RF-27).
+- F4 con el carrito vacío: no hace nada (RF-12).
 
 ## Fuera de alcance
 - **Pagos mixtos** (varios medios en una misma venta): quedan pendientes y necesitan su propia spec, con entrevista, porque cambian el modal y la validación de `payments[]`.
@@ -61,10 +72,12 @@ El botón «Cobrar» del panel de venta no hacía nada, y para vender hace falta
 ## Criterios de finalización
 - [x] `npm run build` pasa.
 - [ ] Sin caja abierta, al entrar aparece la apertura. Con la caja abierta, el header muestra la hora de apertura.
-- [ ] F12 con el carrito vacío no hace nada. Con productos, abre el cobro con Efectivo y el total precargado.
+- [ ] F4 con el carrito vacío no hace nada. Con productos, abre el cobro con Efectivo y el total precargado.
 - [ ] Un monto menor al total muestra «Monto insuficiente». Uno mayor muestra el vuelto, y al confirmar aparece el aviso con el vuelto.
 - [ ] Una venta rechazada por stock muestra el motivo sin vaciar el carrito.
 - [ ] Con la caja cerrada desde otra terminal, cobrar vuelve a pedir la apertura.
+- [ ] F2 abre «Consultar precio» y F9 abre el cierre de caja. Con la apertura descartada, F9 la vuelve a mostrar.
+- [ ] El aviso de atajos aparece al pie del panel y su texto de F9 cambia con el estado de la caja.
 
 ## Dudas abiertas
 - Ninguna.

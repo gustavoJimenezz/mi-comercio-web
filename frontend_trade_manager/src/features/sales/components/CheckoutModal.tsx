@@ -1,5 +1,5 @@
 /**
- * Modal de cobro (F12 / F4): total, medio de pago y, en efectivo, monto entregado y vuelto.
+ * Modal de cobro (F4): total, medio de pago y, en efectivo, monto entregado y vuelto.
  * Enter confirma la venta, Esc cancela (el carrito queda intacto) y ↑/↓ cambian el medio de pago.
  */
 

@@ -55,7 +55,7 @@ Test: `tests/unit/application/test_manage_own_profile.py`. Cubre que un PIN actu
 | RF-1, RF-2 | Entrar como empleado y como admin: el engranaje muestra «Editar mi perfil». Al elegirla, el foco queda en el PIN |
 | RF-5 | Escribir un PIN incorrecto: aparece el error, el campo se vacía y la sesión sigue abierta |
 | RF-6 | Escribir 5 PIN incorrectos seguidos: aparece el 429. Esperar 5 minutos o pedir a un admin que cambie el PIN |
-| RF-8 | Con el modal abierto, pulsar F10: no se abre «Consultar precio» |
+| RF-8 | Con el modal abierto, pulsar F2: no se abre «Consultar precio» |
 | RF-10–RF-13 | Probar nombre vacío, PIN nuevo de 3 dígitos, repetición distinta, 0 y 481 minutos |
 | RF-14, RF-15 | Desmarcar la casilla y guardar: la pantalla no se bloquea tras el tiempo anterior, y «Bloquear pantalla» del menú sigue funcionando |
 | RF-17 | Desde Administración › Usuarios no se puede poner 0 |

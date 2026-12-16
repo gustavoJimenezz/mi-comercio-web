@@ -54,7 +54,7 @@ En la pantalla de venta (F1), el cajero tiene que encontrar rápido la variante 
 
 ## Fuera de alcance
 - El carrito en sí (cantidades, variantes por peso, vista según `business_mode`): sección «Venta / POS» del backlog, que todavía no tiene spec.
-- «Consultar precio» (F10): usa su propia búsqueda (`usePriceCheckSearch`) y no agrega al carrito.
+- «Consultar precio» (F2): usa su propia búsqueda (`usePriceCheckSearch`) y no agrega al carrito.
 - Uso del índice FULLTEXT de `products.name`: sigue en el esquema, pero este buscador no lo usa.
 
 ## Criterios de finalización
