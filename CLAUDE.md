@@ -9,6 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Salida:** Sin introducciones ni explicaciones innecesarias. Si una tarea es ambigua, hacer preguntas aclaratorias antes de generar código. Usar bloques de código con el lenguaje especificado.
 - **Enfoque:** Antes de escribir código complejo, explicar brevemente el enfoque a tomar.
 - **Coherencia documental:** Todo lo que se implemente debe ser coherente con `doc/aspectos-tecnicos.md` (arquitectura y esquema), `doc/architecture/API-CONTRACT.md` (contrato REST) y `doc/plan-frontend-nuevo.md` (frontend nuevo). Ante cualquier contradicción entre una instrucción puntual y la documentación, consultar al usuario antes de proceder.
+- **SDD en el frontend:** `frontend_trade_manager/` se desarrolla con Spec-Driven Development (spec-anchored). Rigen `frontend_trade_manager/AGENTS.md`, `frontend_trade_manager/docs/constitution.md` y las specs de `frontend_trade_manager/docs/specs/NNN-<nombre>/`.
 
 ## Project Overview
 
