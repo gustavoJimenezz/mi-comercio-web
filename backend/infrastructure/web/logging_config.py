@@ -23,7 +23,7 @@ def setup_logging() -> Path:
     (default: ``INFO``).
 
     Es idempotente: si el proceso ya fue configurado, no agrega handlers de
-    nuevo. Se llama desde ``web_main.main()`` (proceso padre) y desde
+    nuevo. Se llama desde ``backend.main.main()`` (proceso padre) y desde
     ``create_app()``, que uvicorn ejecuta dentro de cada worker cuando
     ``POS_WORKERS > 1`` (los workers son procesos nuevos y no heredan la
     configuración del padre).

@@ -7,7 +7,7 @@ El desarrollo sigue **SDD en modo spec-anchored**: la spec acompaña al código 
 
 ## Comandos
 Todos se ejecutan desde `frontend/`.
-- Ejecutar: `npm run dev` (http://localhost:5173). Necesita el backend corriendo: desde la raíz, `poetry run alembic upgrade head` y `poetry run python3 web_main.py`.
+- Ejecutar: `npm run dev` (http://localhost:5173). Necesita el backend corriendo: desde la raíz, `poetry run alembic upgrade head` y, desde `backend/`, `poetry run python3 main.py`.
 - Typecheck: `npm run typecheck`
 - Build: `npm run build` (`tsc -b && vite build` → `dist/`)
 - Tests: en el frontend no se agregan tests nuevos (constitución §10). La suite existente corre con `npm test`. Si la spec incluye backend, sus tests siguen `../backend/AGENTS.md` (`poetry run pytest`).

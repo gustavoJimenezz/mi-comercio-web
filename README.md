@@ -14,7 +14,7 @@ frontend/            # SPA en React + TypeScript
 alembic/             # Migraciones de la base
 docs/architecture/   # Contrato de la API, esquema de la base y estructura del backend
 tests/               # Tests del backend (pytest)
-web_main.py          # Punto de entrada del backend
+backend/main.py      # Punto de entrada del backend (dentro de backend/)
 docker-compose.yml   # MariaDB para desarrollo
 ```
 
@@ -27,7 +27,7 @@ cp .env.example .env              # completar las variables (ver comentarios en 
 poetry install
 docker compose up -d              # MariaDB
 poetry run alembic upgrade head   # esquema y datos iniciales
-poetry run python3 web_main.py    # API en http://localhost:8000/api (docs en /api/docs)
+(cd backend && poetry run python3 main.py)   # API en http://localhost:8000/api (docs en /api/docs)
 
 cd frontend && npm install && npm run dev   # http://localhost:5173 (proxy /api -> :8000)
 ```

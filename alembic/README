@@ -58,7 +58,8 @@ poetry run alembic upgrade head
 
 ** Backend **
 ```bash
-poetry run python3 web_main.py
+cd backend
+poetry run python3 main.py
 ```
 
 ** Frontend **
