@@ -19,6 +19,8 @@ htmlcov/
 .env
 .env.*
 !.env.example
+# Secretos de la app en producción (deploy/backend.env.example es la plantilla)
+backend.env
 
 # Distribución / compilación
 dist/

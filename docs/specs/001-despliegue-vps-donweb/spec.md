@@ -53,6 +53,10 @@ Etiquetas: `[BE]` backend, `[FE]` frontend, `[INFRA]` servidor, despliegue y CI/
 - RF-23 [INFRA]: CUANDO se recreen o actualicen los contenedores, EL SISTEMA conservará los datos de la base, los avatares y los certificados.
 - RF-24 [INFRA]: CUANDO se despliegue una versión, EL SISTEMA aplicará en el VPS la configuración de contenedores, servidor web y base de datos que esa versión trae en el repositorio, de modo que el servidor no quede distinto del repositorio. SI esa configuración es inválida, ENTONCES EL SISTEMA no la aplicará, mantendrá la configuración anterior y marcará el despliegue en rojo.
 
+### Identidad del comercio
+- RF-25 [BE]: EL SISTEMA tomará el nombre del comercio de la configuración del despliegue y lo usará en el backend para identificarse (título de la documentación de la API y carpeta de logs), sin nombres de cliente ni de rubro fijos en el código. Es el mismo nombre que muestra el frontend. SI no se configura, ENTONCES EL SISTEMA usará el nombre genérico `POS`.
+- RF-26 [INFRA]: EL SISTEMA tomará el nombre del comercio de un único valor de configuración, y de ese valor saldrán el nombre que muestra el frontend, el del backend, la carpeta de logs y los nombres de los contenedores y volúmenes del comercio. SI ese valor cambia, ENTONCES EL SISTEMA no aplicará el cambio a medias: el despliegue se detendrá sin tocar nada, marcado en rojo, y el operador aplicará el cambio con un procedimiento documentado que conserva los datos y deja todos los nombres con el valor nuevo.
+
 ## Requisitos no funcionales
 - **Recursos:** en operación normal del piloto, el sistema entra en 1 GB de RAM y 10 GB de disco sin que el sistema operativo mate procesos por falta de memoria. Debe quedar al menos un 30 % de disco libre.
 - **Contenedores:** todos los componentes corren en contenedores orquestados con Docker Compose, como ya corre la base en desarrollo. La base de producción usa la misma versión que la de desarrollo. La distribución Linux del VPS no condiciona las versiones de Python, de la base ni del servidor web.
@@ -67,7 +71,7 @@ Etiquetas: `[BE]` backend, `[FE]` frontend, `[INFRA]` servidor, despliegue y CI/
 - `API-CONTRACT.md`: ninguno. No hay endpoints nuevos ni modificados.
 - `SCHEMA-DB.md`: ninguno. No hay tablas ni columnas nuevas.
 - Repositorio: se suman los flujos de GitHub Actions (CI y CD), secretos del repo y protección de la rama `main`. El detalle va en el plan.
-- Configuración: cambian los valores de producción de `backend/.env` (`PUBLIC_BASE_URL`, `COOKIE_SECURE`, secretos, `GOOGLE_*`, y `DATABASE_URL` apuntando al servicio de base del entorno de contenedores).
+- Configuración: cambian los valores de producción de `backend/.env` (`PUBLIC_BASE_URL`, `COOKIE_SECURE`, secretos, `GOOGLE_*`, y `DATABASE_URL` apuntando al servicio de base del entorno de contenedores). Se suma una variable con el nombre del comercio (RF-25, RF-26).
 
 ## Casos límite
 - **Sin memoria:** con 1 GB, un pico (importación de una lista de precios grande, despliegue mientras se vende) podría agotar la RAM, y el sistema operativo podría matar MariaDB en medio de una venta.
@@ -92,6 +96,8 @@ Etiquetas: `[BE]` backend, `[FE]` frontend, `[INFRA]` servidor, despliegue y CI/
 - **Pérdida del VPS o de la base:** sin respaldos, se pierden todas las ventas, la caja y el catálogo del comercio.
 - **Callback de Google mal configurado:** el dominio de producción no está en los URIs autorizados y ningún equipo puede autorizarse.
 - **Cambio de dominio o DNS sin propagar:** el certificado no se emite y el acceso falla.
+- **Nombre del comercio con acentos, espacios o símbolos:** usado tal cual como nombre de carpeta, rompe la ruta de los logs o la vuelve ilegible (por ejemplo, «Almacén Don José» o «Kiosco 24/7»).
+- **Cambio de nombre del cliente:** los volúmenes de contenedores no se pueden renombrar. Si los nombres siguieran al valor nuevo sin más, el sistema arrancaría con volúmenes vacíos (parecería que se perdieron las ventas y el catálogo); si no lo siguieran, quedarían nombres viejos y nuevos mezclados.
 
 ## Fuera de alcance
 - Respaldos de cualquier tipo (diarios o previos a cada despliegue) y su restauración. Quedan para una spec futura.
@@ -107,7 +113,8 @@ Etiquetas: `[BE]` backend, `[FE]` frontend, `[INFRA]` servidor, despliegue y CI/
 - Varios comercios o varias instancias en el mismo VPS.
 - Entornos de staging o de pruebas separados.
 - Migrar datos del entorno de desarrollo a producción.
-- Cambios de funcionalidad del POS.
+- Cambios de funcionalidad del POS, salvo el nombre del comercio configurable (RF-25, RF-26).
+- Aplicar automáticamente un cambio de nombre del cliente durante el despliegue: lo aplica el operador (RF-26).
 
 ## Criterios de finalización
 - Cada RF `[INFRA]` tiene su verificación manual sobre el VPS o en GitHub aprobada: acceso por HTTPS, redirección desde HTTP, puertos cerrados y hora de Argentina en una venta de prueba.
@@ -121,6 +128,7 @@ Etiquetas: `[BE]` backend, `[FE]` frontend, `[INFRA]` servidor, despliegue y CI/
 - Persistencia probada: al recrear todos los contenedores, se conservan los datos, los avatares y el certificado.
 - Renovación probada: `certbot renew --dry-run` termina en verde.
 - Configuración probada: un cambio en la configuración del servidor web llega al VPS con el merge, y una configuración inválida deja el despliegue en rojo sin afectar el sitio.
+- Nombre probado: el frontend, el backend, los logs, los contenedores y los volúmenes usan el mismo nombre; un cambio de nombre deja el despliegue en rojo sin tocar nada y, aplicado con el procedimiento documentado, todos los nombres pasan al nuevo y se conservan los datos.
 - Procedimientos documentados: despliegue, vuelta atrás de versión y rearranque.
 - `poetry run pytest`, `npm run typecheck`, `npm run build` y `npm test` en verde.
 - Fila de la spec actualizada en `docs/README.md`.

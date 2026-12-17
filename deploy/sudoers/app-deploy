@@ -1,0 +1,4 @@
+# Usuario deploy (GitHub Actions) (spec 001, RF-19): solo puede correr deploy.sh
+# como root, con cualquier argumento, y nada más. provision.sh lo instala en
+# /etc/sudoers.d/app-deploy (440) después de validarlo con visudo.
+deploy ALL=(root) NOPASSWD: /srv/pos/bin/deploy.sh

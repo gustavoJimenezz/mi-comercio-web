@@ -1,0 +1,20 @@
+# Ajustes de MariaDB para el VPS de 1 GB de RAM (spec 001).
+# compose.yml lo monta en /etc/mysql/conf.d/. Llega al VPS con cada despliegue
+# (RF-24), y deploy.sh reinicia MariaDB solo si este archivo cambió.
+
+[mysqld]
+# Caché de datos e índices de InnoDB. El valor por defecto de la imagen ronda los
+# 128 MB pero puede variar; se fija para que la memoria de MariaDB sea predecible
+# y entre en 1 GB junto con Docker, la app y nginx (presupuesto total ~600 MB).
+# Alcanza de sobra para el catálogo y las ventas de un comercio.
+innodb_buffer_pool_size = 128M
+
+# Instrumentación interna para diagnóstico de rendimiento. Reserva memoria
+# propia (decenas de MB) y nadie la consulta en producción: se apaga.
+performance_schema = OFF
+
+# Conexiones simultáneas permitidas. La app usa un pool de hasta 15 conexiones
+# por worker (pool_size=5 + max_overflow=10) y corre con 1 worker; 40 deja margen
+# para migrate y la administración a mano, y limita la memoria que reserva cada
+# conexión (el valor por defecto, 151, no hace falta en un solo comercio).
+max_connections = 40

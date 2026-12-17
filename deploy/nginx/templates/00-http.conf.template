@@ -1,0 +1,24 @@
+# Puerto 80 (spec 001, RF-2). La imagen de nginx renderiza esta plantilla con
+# envsubst al arrancar: ${APP_DOMAIN} sale de .env. Solo se reemplazan las
+# variables APP_* (NGINX_ENVSUBST_FILTER en compose.yml); las de nginx
+# ($request_uri, etc.) quedan como están.
+
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+    server_tokens off;
+
+    # Desafío HTTP-01 de Let's Encrypt: certbot deja el archivo en el volumen
+    # certbot_webroot. Tiene que responder por HTTP, sin redirigir.
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type text/plain;
+    }
+
+    # Todo lo demás va a HTTPS, siempre al dominio público (no al Host que mande
+    # el cliente: entrar por IP redirige al dominio del certificado).
+    location / {
+        return 301 https://${APP_DOMAIN}$request_uri;
+    }
+}

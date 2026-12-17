@@ -1,0 +1,26 @@
+# Renovación del certificado HTTPS (spec 001, RF-3). La dispara app-certbot-renew.timer.
+# provision.sh la instala en /etc/systemd/system/.
+#
+# certbot solo renueva si faltan menos de 30 días para el vencimiento; si no, no
+# hace nada. Después se recarga nginx para que tome el certificado nuevo (recargar
+# sin cambios no corta conexiones).
+#
+# Ver el resultado: systemctl status app-certbot-renew.service
+#                   journalctl -u app-certbot-renew.service
+
+[Unit]
+Description=Renovación del certificado HTTPS del POS (certbot + recarga de nginx)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+# Hasta que corra `deploy.sh init` no hay .env.instance ni certificado: se saltea
+# sin marcar error (el temporizador se habilita antes, en provision.sh).
+ConditionPathExists=/srv/pos/.env.instance
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/pos
+# Mismas opciones que el alias `dc` del runbook. $DC sin llaves: systemd lo separa en palabras.
+Environment="DC=--project-directory /srv/pos --env-file /srv/pos/.env --env-file /srv/pos/.env.instance --env-file /srv/pos/.env.image"
+ExecStart=/usr/bin/docker compose $DC run --rm --no-deps -T certbot renew --quiet
+ExecStart=/usr/bin/docker compose $DC exec -T nginx nginx -s reload

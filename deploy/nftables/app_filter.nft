@@ -1,0 +1,34 @@
+#!/usr/sbin/nft -f
+# Firewall del VPS (spec 001, RF-6). Tabla propia: no toca las reglas que crea
+# Docker ni ninguna otra, y por eso NO usa `flush ruleset` (borraría las de Docker
+# y rompería la red de los contenedores).
+#
+# Lo carga app-firewall.service al bootear; provision.sh lo instala en
+# /etc/nftables.d/app_filter.nft. Volver a cargarlo es seguro: las dos primeras
+# líneas reemplazan solo esta tabla, en una sola transacción.
+#
+# Solo filtra lo que entra al host (hook input). El tráfico a los puertos que
+# publica Docker (80 y 443 de nginx) pasa por forward, que maneja Docker. Aunque
+# este firewall faltara, MariaDB y la app no publican ningún puerto.
+
+table inet app_filter
+delete table inet app_filter
+
+table inet app_filter {
+    chain input {
+        type filter hook input priority filter; policy drop;
+
+        # Tráfico local y respuestas a conexiones que inició el servidor
+        # (apt, DNS, Let's Encrypt, GitHub...).
+        iif "lo" accept
+        ct state established,related accept
+        ct state invalid drop
+
+        # ICMP: ping y diagnóstico; en IPv6 además es imprescindible para que
+        # funcione la red (descubrimiento de vecinos).
+        meta l4proto { icmp, ipv6-icmp } accept
+
+        # SSH (administración y despliegues) y web (nginx).
+        tcp dport { 22, 80, 443 } accept
+    }
+}

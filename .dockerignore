@@ -1,0 +1,19 @@
+# Contexto de `docker build .` (Dockerfile de la raíz).
+
+# Dependencias y artefactos locales: la imagen los genera en sus propias etapas.
+**/node_modules
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.coverage
+frontend/dist
+
+# Secretos locales: nunca entran en la imagen.
+**/.env*
+!**/.env.example
+
+# Datos y tests: no hacen falta en producción.
+backend/media
+backend/tests
+
+.git

@@ -1,0 +1,18 @@
+# Dispara app-certbot-renew.service dos veces por día (spec 001, RF-3), como
+# recomienda Let's Encrypt. provision.sh lo instala y lo habilita.
+#
+# Ver la próxima ejecución: systemctl list-timers app-certbot-renew.timer
+
+[Unit]
+Description=Renovación periódica del certificado HTTPS del POS
+
+[Timer]
+OnCalendar=*-*-* 00,12:00:00
+# Hasta una hora de demora al azar: no pedir a Let's Encrypt en el minuto exacto
+# en que lo piden todos los servidores.
+RandomizedDelaySec=1h
+# Si el VPS estaba apagado a la hora programada, corre apenas arranca.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

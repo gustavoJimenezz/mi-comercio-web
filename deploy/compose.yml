@@ -1,0 +1,120 @@
+# Producción del POS en el VPS (spec 001). Vive en /srv/pos/compose.yml y llega
+# con cada despliegue (RF-24). El docker-compose.yml de la raíz es solo para desarrollo.
+#
+# Siempre con:
+#   docker compose --project-directory /srv/pos --env-file .env --env-file .env.instance --env-file .env.image
+# (alias `dc` en deploy/README.md). Las rutas relativas son relativas a /srv/pos.
+#
+# Nombre del proyecto (RF-26): APP_INSTANCE, el nombre del comercio normalizado
+# (ej. almacen-don-jose), vive en .env.instance y solo lo escriben `deploy.sh init`
+# y `deploy.sh rename`. De él salen los contenedores (<APP_INSTANCE>-app-1), la red
+# y los volúmenes (<APP_INSTANCE>_db_data). No editarlo a mano: un volumen no se
+# renombra, y cambiarlo haría arrancar con volúmenes vacíos.
+#
+# El único servicio que publica puertos es nginx (80 y 443). MariaDB y la app no
+# publican ninguno (RF-6): solo son accesibles por la red interna de Docker.
+
+name: "${APP_INSTANCE:?falta APP_INSTANCE en .env.instance (correr deploy.sh init)}"
+
+x-tz: &tz
+  # Hora de Argentina en todos los contenedores (RF-9).
+  TZ: America/Argentina/Buenos_Aires
+
+services:
+  mariadb:
+    image: mariadb:10.11  # la misma versión que desarrollo y la CI
+    restart: unless-stopped  # arranca con el VPS y vuelve sola si se cae (RF-20, RF-21)
+    environment:
+      <<: *tz
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?falta DB_ROOT_PASSWORD en .env}
+      MARIADB_DATABASE: ${DB_NAME:?falta DB_NAME en .env}
+      # Usuario de la app: permisos solo sobre DB_NAME. Root queda para administrar.
+      MARIADB_USER: ${DB_USER:?falta DB_USER en .env}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?falta DB_PASSWORD en .env}
+    volumes:
+      - db_data:/var/lib/mysql  # datos de la base (RF-23)
+      - ./mariadb/50-pos.cnf:/etc/mysql/conf.d/50-pos.cnf:ro  # ajustes de memoria
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # Un solo uso: deja el esquema en el head de la versión desplegada (RF-14).
+  migrate:
+    # Sin .env.image (antes del primer despliegue) el tag es `sin-version`: la
+    # imagen no existe y el servicio falla con un error claro, sin tocar nada.
+    image: pos-app:${APP_IMAGE_TAG:-sin-version}
+    pull_policy: never  # la imagen llega por `docker load`, no hay registry (RF-18)
+    command: ["alembic", "upgrade", "head"]
+    env_file: backend.env
+    environment:
+      <<: *tz
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    image: pos-app:${APP_IMAGE_TAG:-sin-version}
+    pull_policy: never
+    restart: unless-stopped  # RF-20, RF-21. Si arranca antes que MariaDB, falla y se reintenta.
+    # Secretos de la app (RF-8, RF-19). POS_COMPANY_NAME no se pasa: viene de la
+    # imagen (COMPANY_NAME), para que el nombre tenga una sola fuente (RF-26).
+    env_file: backend.env
+    environment:
+      <<: *tz
+      POS_HOST: 0.0.0.0  # escucha en la red interna; nginx le hace de proxy
+      POS_PORT: "8000"
+      POS_WORKERS: "1"  # 1 GB de RAM: un solo proceso
+      AVATARS_DIR: /data/avatars
+    volumes:
+      - avatars:/data/avatars  # avatares de usuarios (RF-23)
+    # SIGTERM: uvicorn termina los pedidos en curso antes de parar.
+    stop_grace_period: 30s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  nginx:
+    image: nginx:stable-alpine
+    restart: unless-stopped  # RF-20, RF-21
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      <<: *tz
+      APP_DOMAIN: ${APP_DOMAIN:?falta APP_DOMAIN en .env}
+      # envsubst solo reemplaza las variables APP_*: las de nginx ($host,
+      # $request_uri...) quedan intactas en las plantillas.
+      NGINX_ENVSUBST_FILTER: "^APP_"
+    volumes:
+      # Las plantillas *.template se renderizan en /etc/nginx/conf.d al arrancar.
+      # La HTTPS queda como .template.disabled hasta que exista el certificado.
+      - ./nginx/templates:/etc/nginx/templates:ro
+      - letsencrypt:/etc/letsencrypt:ro  # certificados (RF-23)
+      - certbot_webroot:/var/www/certbot:ro  # desafíos HTTP-01
+    # conf.d en memoria: arranca vacío en cada creación, sin el default.conf de la
+    # imagen (que respondería en el 80 en vez de redirigir) ni plantillas viejas.
+    tmpfs:
+      - /etc/nginx/conf.d
+    # Sin depends_on: tiene que arrancar aunque la app no exista (antes del primer
+    # despliegue o mientras se reinicia). Mientras tanto responde 502.
+
+  # No corre siempre: lo usan init-cert.sh y el temporizador de renovación con
+  # `dc run --rm certbot ...` (RF-1, RF-3). El perfil evita que arranque con `up`.
+  certbot:
+    image: certbot/certbot
+    profiles: [tools]
+    environment:
+      <<: *tz
+    volumes:
+      - letsencrypt:/etc/letsencrypt  # certificados y cuenta ACME (RF-23)
+      - certbot_webroot:/var/www/certbot
+
+volumes:
+  db_data:
+  avatars:
+  letsencrypt:
+  certbot_webroot:
