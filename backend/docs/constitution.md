@@ -1,0 +1,12 @@
+# Constitución — backend
+
+1. **Stack cerrado:** Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2.0 con mapeo imperativo, Alembic y MariaDB (`mysql+pymysql://`) como única base. Sin dependencias nuevas sin aprobación explícita.
+2. **Spec-anchored desde ahora:** el código existente precede al SDD y no tiene spec; su comportamiento lo definen el código, los tests y `docs/architecture/`. Todo cambio nuevo entra por una spec: en `docs/specs/NNN-*/` si es solo de backend, en `../docs/specs/NNN-*/` si también toca el frontend. Primero la spec, después el código. Un arreglo que solo devuelve el código a lo que ya documenta `docs/architecture/` no requiere spec.
+3. **Hexagonal estricta:** `domain/` es Python puro (sin FastAPI, SQLAlchemy ni Pydantic) y no importa `application/` ni `infrastructure/`. Los casos de uso orquestan, dependen solo de puertos (`Protocol`) y lanzan los errores de `application/use_cases/errors.py`. Las dependencias se arman solo en `infrastructure/web/`.
+4. **Dominio siempre válido:** cada entidad valida sus invariantes al crearse y al cambiar; los Value Objects (`Price`, `SaleItem`) son inmutables. Una regla de negocio vive en el dominio, nunca en un router ni en un repositorio.
+5. **Dinero exacto e historial inmutable:** `Decimal` con `ROUND_HALF_UP`, nunca `float`; montos y cantidades viajan como `string`. `price_at_sale` y `cost_at_sale` no se recalculan, el stock cambia solo vía `stock_movements`, la venta es atómica y las bajas son lógicas (FK de historial `ON DELETE RESTRICT`).
+6. **Contrato y esquema primero:** un endpoint nuevo o modificado se documenta en `docs/architecture/API-CONTRACT.md` antes de que el frontend lo use. Un cambio de esquema lleva su migración `NNNN_<descripcion>` y actualiza `docs/architecture/SCHEMA-DB.md`. La app nunca migra al arrancar.
+7. **Seguridad en el servidor:** el rol se lee de la base en cada request y se valida siempre en el backend. Las cookies `httpOnly` llevan solo un token aleatorio. El PIN se guarda solo como hash bcrypt y nunca aparece en logs ni respuestas. Los `detail` de error van en español.
+8. **Verificación con tests:** `poetry run pytest` en verde y 100 % de cobertura en `domain/`. Los casos de uso se testean con repositorios en memoria; lo que necesita MariaDB lleva la marca `integration`. Cada RF de una spec tiene al menos un test y se entrega la tabla RF → test.
+
+Las rutas son relativas a `backend/`.

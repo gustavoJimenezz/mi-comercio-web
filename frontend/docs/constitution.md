@@ -2,8 +2,8 @@
 
 1. **Stack cerrado:** React 18 + TypeScript `strict` + Vite + Zustand. Sin librerías de UI ni dependencias nuevas sin aprobación explícita.
 2. **Spec-anchored:** ningún cambio de comportamiento sin spec en `docs/specs/NNN-*/`. Ante un cambio, primero se actualiza la spec y después el código. Un arreglo que solo devuelve el código a lo que la spec ya dice no requiere spec nueva.
-3. **Contrato único:** la API es la de `docs/architecture/API-CONTRACT.md`. Cada tipo TS se define una sola vez (`features/<f>/types.ts` o `shared/types/`). Nunca se consume un endpoint que no esté en el contrato.
-4. **Backend dentro de la spec:** si una feature necesita backend, la spec lo incluye: sus RF, el plan por capa y las tareas. Ese trabajo sigue `backend/AGENTS.md` y actualiza `API-CONTRACT.md` antes que el frontend que lo consume.
+3. **Contrato único:** la API es la de `backend/docs/architecture/API-CONTRACT.md`. Cada tipo TS se define una sola vez (`features/<f>/types.ts` o `shared/types/`). Nunca se consume un endpoint que no esté en el contrato.
+4. **Cambios con backend:** si una feature necesita backend, su spec no va aquí sino en `docs/specs/` de la raíz y sigue `docs/constitution.md` de la raíz. El trabajo de backend sigue `backend/AGENTS.md` y actualiza `API-CONTRACT.md` antes que el frontend que lo consume.
 5. **Límites por feature:** un feature se consume solo por su `index.ts`. `shared/` no importa `features/`. El HTTP vive en `services/` y usa `shared/lib/httpClient`.
 6. **Dinero exacto:** montos y cantidades viajan como `string`. Nunca `parseFloat`: se usan enteros escalados (`shared/lib/decimal.ts`). Los cálculos previos a enviar (carrito, vuelto) replican el HALF_UP del servidor. Lo que el servidor devuelve calculado (efectivo esperado, diferencia, ganancias) se muestra tal cual.
 7. **Keyboard-first y no bloqueante:** F1-F12 y Enter/Esc en los modales. En la venta y en Reponer stock, el buscador o escáner mantiene el foco. Nunca se bloquea el render esperando a la API.

@@ -3,7 +3,7 @@
 > Retroactiva: la feature ya está entregada. Fuente: `doc/CATEGORIAS-EN-PANEL-ADMIN.md` (eliminada; queda en el historial de git).
 
 ## Contexto y objetivo
-Las categorías solo se podían crear desde el formulario de producto, y crear un nombre repetido daba un error de servidor. Esta feature agrega la sección «Categorías» al panel de administración, para crearlas, renombrarlas, darlas de baja e importarlas desde Excel o CSV sin pasar por los productos. Incluye backend y frontend (constitución §4). Contrato: `docs/architecture/API-CONTRACT.md` §8 (`/api/categories`) y §11 (`POST /api/import/categories`).
+Las categorías solo se podían crear desde el formulario de producto, y crear un nombre repetido daba un error de servidor. Esta feature agrega la sección «Categorías» al panel de administración, para crearlas, renombrarlas, darlas de baja e importarlas desde Excel o CSV sin pasar por los productos. Incluye backend y frontend (constitución §4). Contrato: `backend/docs/architecture/API-CONTRACT.md` §8 (`/api/categories`) y §11 (`POST /api/import/categories`).
 
 ## Usuarios / actores
 - **Administrador**: único rol que hace cambios. La sección es solo para admin (spec 009).

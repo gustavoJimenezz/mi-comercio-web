@@ -1,5 +1,5 @@
 /**
- * Tipos del feature de caja, derivados de `docs/architecture/API-CONTRACT.md` §5.
+ * Tipos del feature de caja, derivados de `backend/docs/architecture/API-CONTRACT.md` §5.
  * Montos como `string` (2 decimales).
  */
 

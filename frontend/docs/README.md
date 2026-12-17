@@ -14,9 +14,9 @@ Constitución → Contexto del agente → Spec → Clarificación → Plan → T
 | Contexto del agente | `../AGENTS.md` (`../CLAUDE.md` solo lo importa) | Comandos, estilo, reglas y verificación al terminar |
 | Plantilla de spec | `templates/spec.md` | Base para cada `specs/NNN-<nombre>/spec.md` |
 | Specs | `specs/NNN-<nombre>/` | `spec.md` (QUÉ y POR QUÉ, RF en EARS), `plan.md` (CÓMO), `tasks.md` (solo si hay trabajo pendiente) |
-| Contrato REST | `../../docs/architecture/API-CONTRACT.md` | Fuente de los tipos TS. Si una spec cambia endpoints, se actualiza antes que el frontend |
+| Contrato REST | `../../backend/docs/architecture/API-CONTRACT.md` | Fuente de los tipos TS. Si una spec cambia endpoints, se actualiza antes que el frontend |
 | Paleta | `../src/index.css` (`:root`) | Variables CSS de colores y superficies |
-| Esquema y backend | `../../docs/architecture/SCHEMA-DB.md`, `../../docs/architecture/README_ESTRUCTURE_BACKEND.md` | Tablas y estructura del backend |
+| Esquema y backend | `../../backend/docs/architecture/SCHEMA-DB.md`, `../../backend/docs/architecture/README_ESTRUCTURE_BACKEND.md` | Tablas y estructura del backend |
 | Regla de caja abierta | `specs/002-cobro-y-apertura-de-caja/spec.md` | La caja está abierta si y solo si `cash_closes.closed_at IS NULL` |
 
 Los documentos narrativos de origen de las specs (`doc/*.md`, `doc/SDD/`) se eliminaron; quedan en el historial de git. Para el frontend, la fuente de verdad son las specs de esta carpeta.
@@ -25,7 +25,7 @@ Los documentos narrativos de origen de las specs (`doc/*.md`, `doc/SDD/`) se eli
 
 | Spec | Fuentes | Estado |
 |---|---|---|
-| `001-buscador-productos` | `docs/architecture/BUSCADOR-PRODUCTOS.md` | Convertida (spec + plan) |
+| `001-buscador-productos` | `backend/docs/architecture/BUSCADOR-PRODUCTOS.md` | Convertida (spec + plan) |
 | `002-cobro-y-apertura-de-caja` | `doc/COBRO-Y-APERTURA-DE-CAJA.md`, `doc/sesion-caja-estado-abierto-cerrado.md` | Convertida (spec + plan) |
 | `003-ganancia-diaria-y-movimientos-de-caja` | `doc/GANANCIA-DIARIA-Y-MOVIMIENTOS-DE-CAJA.md` | Convertida · «Ganancia por día» pendiente (`tasks.md`) |
 | `004-historial-de-caja` | `doc/HISTORIAL-DE-CAJA-EN-PANEL-ADMIN.md` | Convertida (spec + plan) |
@@ -59,7 +59,7 @@ criterios de finalización y dudas abiertas. Solo el QUÉ y el POR QUÉ, nunca e
 ### 2. Clarificación
 ```text
 Revisa docs/specs/NNN-<nombre>/spec.md como un QA profesional, contrastándola con
-docs/constitution.md y docs/architecture/API-CONTRACT.md. Lista ambigüedades,
+docs/constitution.md y backend/docs/architecture/API-CONTRACT.md. Lista ambigüedades,
 contradicciones, casos límite ausentes, RF no verificables en un recorrido manual,
 endpoints que faltan en el contrato y conflictos con la constitución. Indica el RF afectado.
 Solo detecta: no resuelvas ni edites la spec.

@@ -3,7 +3,7 @@
 > El backend describe lo implementado. El frontend («Ganancia por día») es una propuesta lista para implementar. Spec: `spec.md`.
 
 ## Contrato consumido
-`docs/architecture/API-CONTRACT.md` §5 y «Reportes».
+`backend/docs/architecture/API-CONTRACT.md` §5 y «Reportes».
 
 | Método | Ruta | Uso | RF |
 |---|---|---|---|

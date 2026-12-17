@@ -14,8 +14,9 @@ backend/             # API en Python (proyecto Poetry), arquitectura hexagonal
   domain/ application/ infrastructure/
   alembic/           #   migraciones de la base
   tests/             #   tests (pytest)
-frontend/            # SPA en React + TypeScript
-docs/architecture/   # Contrato de la API, esquema de la base y estructura del backend
+  docs/              #   SDD del backend y docs/architecture/ (contrato de la API, esquema, estructura)
+frontend/            # SPA en React + TypeScript (SDD en frontend/docs/)
+docs/                # SDD de los cambios que tocan backend y frontend
 docker-compose.yml   # MariaDB para desarrollo (variables en .env de la raíz)
 ```
 
@@ -61,7 +62,9 @@ Los logs se escriben en `~/.local/share/kiosco-pos/pos.log`, con rotación diari
 
 ## Documentación
 
-- [`docs/architecture/API-CONTRACT.md`](docs/architecture/API-CONTRACT.md): endpoints, formatos, errores y autenticación.
-- [`docs/architecture/SCHEMA-DB.md`](docs/architecture/SCHEMA-DB.md): tablas.
-- [`docs/architecture/README_ESTRUCTURE_BACKEND.md`](docs/architecture/README_ESTRUCTURE_BACKEND.md): estructura del backend.
-- [`frontend/docs/README.md`](frontend/docs/README.md): flujo SDD del frontend, specs y su estado.
+- [`backend/docs/architecture/API-CONTRACT.md`](backend/docs/architecture/API-CONTRACT.md): endpoints, formatos, errores y autenticación.
+- [`backend/docs/architecture/SCHEMA-DB.md`](backend/docs/architecture/SCHEMA-DB.md): tablas.
+- [`backend/docs/architecture/README_ESTRUCTURE_BACKEND.md`](backend/docs/architecture/README_ESTRUCTURE_BACKEND.md): estructura del backend.
+- [`docs/README.md`](docs/README.md): SDD de los cambios que tocan backend y frontend.
+- [`backend/docs/README.md`](backend/docs/README.md): SDD del backend.
+- [`frontend/docs/README.md`](frontend/docs/README.md): SDD del frontend, specs y su estado.

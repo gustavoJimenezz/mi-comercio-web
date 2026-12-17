@@ -1,4 +1,4 @@
-/** Contratos de `/api/auth` y `/api/devices` (`docs/architecture/API-CONTRACT.md` §2 y §10). */
+/** Contratos de `/api/auth` y `/api/devices` (`backend/docs/architecture/API-CONTRACT.md` §2 y §10). */
 
 /** Valores de `UserRole` del backend (`domain/models/user.py`). */
 export type UserRole = 'admin' | 'operator'

@@ -3,7 +3,7 @@
 > Retroactivo: describe cómo quedó implementado. Spec: `spec.md`.
 
 ## Contrato consumido
-`docs/architecture/API-CONTRACT.md` §4.
+`backend/docs/architecture/API-CONTRACT.md` §4.
 
 | Método | Ruta | Uso | RF |
 |---|---|---|---|
