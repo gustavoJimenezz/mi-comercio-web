@@ -15,8 +15,8 @@ backend/             # API en Python (proyecto Poetry), arquitectura hexagonal
   alembic/           #   migraciones de la base
   tests/             #   tests (pytest)
 frontend/            # SPA en React + TypeScript
-database/            # MariaDB para desarrollo (docker-compose.yml)
 docs/architecture/   # Contrato de la API, esquema de la base y estructura del backend
+docker-compose.yml   # MariaDB para desarrollo (variables en .env de la raíz)
 ```
 
 ## Puesta en marcha
@@ -24,14 +24,13 @@ docs/architecture/   # Contrato de la API, esquema de la base y estructura del b
 Requisitos: Python 3.12 con Poetry, Node.js 20 o superior y Docker.
 
 ```bash
-# Base de datos
-cd database
-cp .env.example .env              # completar DB_ROOT_PASSWORD, DB_NAME y DB_PORT
-docker compose up -d              # MariaDB
+# Base de datos (desde la raíz del repo)
+cp .env.example .env              # completar DB_ROOT_PASSWORD, DB_NAME=comercio-db, DB_USER, DB_PASSWORD y DB_PORT
+docker compose up -d              # MariaDB (crea la base y el usuario de la app)
 
 # Backend
-cd ../backend
-cp .env.example .env              # completar las variables (ver comentarios en el archivo)
+cd backend
+cp .env.example .env              # completar las variables; DATABASE_URL usa DB_USER, DB_PASSWORD, DB_PORT y comercio-db
 poetry install
 poetry run alembic upgrade head   # esquema y datos iniciales
 poetry run python3 main.py        # API en http://localhost:8000/api (docs en /api/docs)
@@ -40,7 +39,8 @@ poetry run python3 main.py        # API en http://localhost:8000/api (docs en /a
 cd frontend && npm install && npm run dev   # http://localhost:5173 (proxy /api -> :8000)
 ```
 
-- El backend no migra al arrancar: si el esquema no está en la última revisión, se detiene y pide correr `alembic upgrade head`.
+- La base se llama `comercio-db`. El usuario de la app se crea solo al inicializar un volumen vacío; root queda para administrar y nunca va en `DATABASE_URL`.
+- El backend no migra al arrancar: si el esquema no está en la última revisión, se detiene y pide correr `alembic upgrade head`. Detalle de las migraciones en [`backend/alembic/README`](backend/alembic/README).
 - En producción, `npm run build` genera `frontend/dist/` y FastAPI lo sirve desde el mismo origen que la API.
 - La migración inicial crea el usuario `Administrador` (PIN `1234`, **cambiarlo antes de usar en producción**), la categoría `General`, los medios de pago Efectivo, Débito y Transferencia, y el modo de negocio `SIMPLE`.
 

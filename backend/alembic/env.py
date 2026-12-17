@@ -8,9 +8,9 @@ from alembic import context
 # Importamos el metadata de nuestro esquema para habilitar autogenerate.
 # Alembic compara este metadata contra el estado actual de la DB para
 # generar migraciones automáticas con `alembic revision --autogenerate`.
+from infrastructure.persistence.database import get_database_url
 from infrastructure.persistence.tables import metadata as target_metadata
 
-import os
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -20,11 +20,10 @@ load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 config = context.config
 
-# --- LÓGICA PARA SOBRESCRIBIR LA URL CON EL .ENV ---
-db_url = os.getenv("DATABASE_URL")
-if db_url:
-    config.set_main_option("sqlalchemy.url", db_url)
-# ---------------------------------------------------
+# La URL sale solo de DATABASE_URL: si falta, falla en vez de usar un valor
+# por defecto y migrar otra base. ConfigParser interpreta "%", por eso se
+# escapa (contraseñas codificadas en la URL).
+config.set_main_option("sqlalchemy.url", get_database_url().replace("%", "%%"))
 
 
 if config.config_file_name is not None:

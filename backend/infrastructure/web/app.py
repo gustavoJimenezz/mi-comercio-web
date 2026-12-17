@@ -25,6 +25,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from infrastructure.persistence.database import (
     create_mariadb_engine,
     create_session_factory,
+    get_database_url,
 )
 from infrastructure.persistence.mappings import configure_mappings
 from infrastructure.storage.local_avatar_storage import (
@@ -42,29 +43,6 @@ from infrastructure.web.security import (
 logger = logging.getLogger(__name__)
 
 _ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
-
-
-def _get_database_url() -> str:
-    """Lee ``DATABASE_URL`` del entorno y valida que apunte a MariaDB.
-
-    Returns:
-        URL de conexión SQLAlchemy (``mysql+pymysql://...``).
-
-    Raises:
-        RuntimeError: Si la variable no está definida o no usa el dialecto
-            MySQL/MariaDB. La app no arranca sin una base central válida.
-    """
-    database_url = os.environ.get("DATABASE_URL", "").strip()
-    if not database_url:
-        raise RuntimeError(
-            "DATABASE_URL no está definida. Formato esperado: "
-            "mysql+pymysql://user:password@host:3306/kiosco_pos"
-        )
-    if not database_url.startswith(("mysql+pymysql://", "mariadb+pymysql://")):
-        raise RuntimeError(
-            "DATABASE_URL debe apuntar a MariaDB (mysql+pymysql:// o mariadb+pymysql://)."
-        )
-    return database_url
 
 
 def _verify_schema_is_current(engine: Engine) -> None:
@@ -102,7 +80,7 @@ def _verify_schema_is_current(engine: Engine) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Lifespan handler: inicializa la DB al arrancar, limpia al apagar."""
-    database_url = _get_database_url()
+    database_url = get_database_url()
     engine = create_mariadb_engine(database_url)
     logger.info("Conectando a MariaDB: %s", engine.url.render_as_string(hide_password=True))
 

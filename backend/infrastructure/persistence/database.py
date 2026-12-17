@@ -6,9 +6,39 @@ No importa nada del dominio; es infraestructura pura.
 
 from __future__ import annotations
 
+import os
+
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import QueuePool
+
+_ALLOWED_URL_PREFIXES = ("mysql+pymysql://", "mariadb+pymysql://")
+
+
+def get_database_url() -> str:
+    """Lee ``DATABASE_URL`` del entorno y valida que apunte a MariaDB.
+
+    Es la única fuente de la URL de conexión: la usan la app al arrancar y
+    Alembic al migrar, así ninguno cae en un valor por defecto.
+
+    Returns:
+        URL de conexión SQLAlchemy (``mysql+pymysql://...``).
+
+    Raises:
+        RuntimeError: Si la variable no está definida o no usa el dialecto
+            MySQL/MariaDB con PyMySQL.
+    """
+    database_url = os.environ.get("DATABASE_URL", "").strip()
+    if not database_url:
+        raise RuntimeError(
+            "DATABASE_URL no está definida. Formato esperado: "
+            "mysql+pymysql://user:password@host:3306/comercio-db"
+        )
+    if not database_url.startswith(_ALLOWED_URL_PREFIXES):
+        raise RuntimeError(
+            "DATABASE_URL debe apuntar a MariaDB (mysql+pymysql:// o mariadb+pymysql://)."
+        )
+    return database_url
 
 
 def create_mariadb_engine(connection_url: str, echo: bool = False) -> Engine:

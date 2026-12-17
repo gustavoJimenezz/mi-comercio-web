@@ -9,7 +9,7 @@ El desarrollo sigue **SDD en modo spec-anchored**, igual que el frontend: el bac
 ## Comandos
 Todos se ejecutan desde `backend/` (ahí están `pyproject.toml`, `main.py`, `alembic/` y `tests/`). Siempre `python3`, nunca `python`; scripts y módulos con `poetry run`.
 - Instalar: `poetry install`
-- Base de datos: `cd ../database && docker compose up -d` (variables en `database/.env`). Las del backend van en `backend/.env` (ver `.env.example`); la app no arranca si falta alguna obligatoria.
+- Base de datos: `cd .. && docker compose up -d` (`docker-compose.yml` y variables en `.env` de la raíz; la base es `comercio-db`). Las del backend van en `backend/.env` (ver `.env.example`); la app no arranca si falta alguna obligatoria.
 - Migraciones: `poetry run alembic upgrade head` antes de levantar el servidor. La app solo verifica que el esquema esté al día y no arranca si no lo está.
 - Ejecutar: `poetry run python3 main.py` (http://localhost:8000, docs en `/api/docs`). Con `POS_RELOAD=true` recarga al guardar.
 - Tests: `poetry run pytest` (nunca `python -m pytest`). Cobertura: `poetry run pytest --cov` (exige 100 % en `domain/`). Los tests de integración llevan la marca `integration` y necesitan `POS_TEST_DB_URL`.

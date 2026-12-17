@@ -5,7 +5,7 @@ Configura logging, carga variables de entorno y lanza uvicorn.
 
 Uso (desde la carpeta ``backend/``):
     poetry run python3 main.py
-    DATABASE_URL=mysql+pymysql://user:pass@host:3306/kiosco_pos poetry run python3 main.py
+    DATABASE_URL=mysql+pymysql://user:pass@host:3306/comercio-db poetry run python3 main.py
     POS_WORKERS=4 poetry run python3 main.py
     POS_LOG_LEVEL=DEBUG poetry run python3 main.py
 """
