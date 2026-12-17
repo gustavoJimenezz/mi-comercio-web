@@ -32,6 +32,7 @@ from infrastructure.storage.local_avatar_storage import (
     LocalAvatarStorage,
     load_avatars_dir,
 )
+from infrastructure.web.company import get_company_name
 from infrastructure.web.logging_config import setup_logging
 from infrastructure.web.routers import admin, auth, cash, import_, pos, reports, settings
 from infrastructure.web.security import (
@@ -119,9 +120,9 @@ def create_app() -> FastAPI:
     auth_config = load_auth_config()
 
     app = FastAPI(
-        title="Kiosco POS",
+        title=get_company_name(),
         version="2.0.0",
-        description="Sistema POS para kioscos — API REST",
+        description="API REST del punto de venta",
         lifespan=lifespan,
         # Deshabilitar docs en producción si se quiere; dejarlos habilitados es útil
         docs_url="/api/docs",

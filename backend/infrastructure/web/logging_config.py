@@ -1,7 +1,8 @@
 """Configuración de logging del POS Web.
 
-Escribe en ``~/.local/share/kiosco-pos/pos.log`` (rotación diaria, 7 días) y
-en stderr. El nivel se controla con ``POS_LOG_LEVEL``.
+Escribe en ``~/.local/share/<comercio>/pos.log`` (rotación diaria, 7 días) y
+en stderr, donde ``<comercio>`` es ``POS_COMPANY_NAME`` normalizado (ver
+``company.py``). El nivel se controla con ``POS_LOG_LEVEL``.
 """
 
 from __future__ import annotations
@@ -12,14 +13,17 @@ import os
 import sys
 from pathlib import Path
 
+from infrastructure.web.company import company_slug, get_company_name
+
 _configured_log_path: Path | None = None
 
 
 def setup_logging() -> Path:
     """Configura logging con rotación diaria.
 
-    Escribe en ``~/.local/share/kiosco-pos/pos.log`` con rotación que
-    conserva los últimos 7 días. El nivel se controla con ``POS_LOG_LEVEL``
+    Escribe en ``~/.local/share/<comercio>/pos.log`` con rotación que
+    conserva los últimos 7 días. ``<comercio>`` es el nombre del comercio
+    normalizado (``company_slug``). El nivel se controla con ``POS_LOG_LEVEL``
     (default: ``INFO``).
 
     Es idempotente: si el proceso ya fue configurado, no agrega handlers de
@@ -35,7 +39,7 @@ def setup_logging() -> Path:
     if _configured_log_path is not None:
         return _configured_log_path
 
-    log_dir = Path.home() / ".local" / "share" / "kiosco-pos"
+    log_dir = Path.home() / ".local" / "share" / company_slug(get_company_name())
     log_dir.mkdir(parents=True, exist_ok=True)
     log_path = log_dir / "pos.log"
 

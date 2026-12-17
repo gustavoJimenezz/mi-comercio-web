@@ -54,7 +54,7 @@ cd frontend && npm install && npm run dev   # http://localhost:5173 (proxy /api 
 | `cd frontend && npm run build` | Typecheck y bundle en `frontend/dist/` |
 | `cd frontend && npm test` | Tests del frontend (Vitest) |
 
-Los logs se escriben en `~/.local/share/kiosco-pos/pos.log`, con rotación diaria y 7 días de historial. Para ver más detalle, usar `POS_LOG_LEVEL=DEBUG`.
+Los logs se escriben en `~/.local/share/<comercio>/pos.log`, con rotación diaria y 7 días de historial. `<comercio>` es `POS_COMPANY_NAME` en minúsculas, sin acentos y con guiones (por defecto, `pos`). Para ver más detalle, usar `POS_LOG_LEVEL=DEBUG`.
 
 ## Atajos del panel de venta
 
