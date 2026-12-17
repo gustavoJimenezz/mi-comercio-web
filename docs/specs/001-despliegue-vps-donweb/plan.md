@@ -16,7 +16,7 @@ Todo corre en contenedores orquestados con **Docker Compose** (v2, plugin `docke
 | `deploy/init-cert.sh` | Emisión del primer certificado |
 | `deploy/systemd/pos-certbot-renew.{service,timer}` | Renovación periódica del certificado |
 | `deploy/provision.sh` | Preparación inicial del VPS |
-| `deploy/deploy.sh` | Despliegue y vuelta atrás |
+| `deploy/deploy.sh` | Despliegue (imagen y configuración) y vuelta atrás |
 | `deploy/README.md` | Runbook |
 | `.github/workflows/ci.yml` | CI y despliegue |
 | `backend/tests/unit/infrastructure/test_auth_config.py` | Test del único RF `[BE]` |
@@ -47,8 +47,11 @@ Distribución en el VPS:
   .env                   # variables de compose: credenciales de MariaDB, POS_DOMAIN, CERTBOT_EMAIL (600)
   .env.image             # POS_IMAGE_TAG=<sha> de la versión activa (lo escribe deploy.sh)
   backend.env            # secretos de la app (600)
-  bin/deploy.sh          # copia de deploy/deploy.sh (dueño root)
+  bin/deploy.sh          # copia de deploy/deploy.sh (dueño root; no se sincroniza desde GitHub)
+  config/<sha>/          # configuración que trajo cada versión (compose.yml, nginx/, mariadb/); se conservan 3
 ```
+
+`compose.yml`, `nginx/templates/` y `mariadb/50-pos.cnf` llegan con cada despliegue desde `deploy/` del repo (RF-24). Lo demás (`deploy.sh`, `daemon.json`, temporizadores, firewall, SSH) solo cambia volviendo a correr `provision.sh`, que queda fuera de alcance de la sincronización.
 
 Volúmenes con nombre (RF-23): `db_data` (datos de MariaDB), `avatars` (`AVATARS_DIR`), `letsencrypt` (certificados y cuenta ACME) y `certbot_webroot` (desafíos HTTP-01).
 
@@ -127,7 +130,7 @@ Se corre una vez como root en un Debian o Ubuntu recién instalado. Se puede vol
 - Copia `deploy/docker/daemon.json` a `/etc/docker/`: `log-driver: json-file`, `max-size: 10m`, `max-file: 3` (RF-22).
 - Pone la zona horaria del host en `America/Argentina/Buenos_Aires` (RF-9; la usan los temporizadores y los logs del host).
 - Crea un swap de 1 GB con `vm.swappiness=10`.
-- Crea los usuarios `operador` (con sudo) y `deploy` (**fuera del grupo `docker`**, que equivale a root).
+- Crea los usuarios `operador` (con sudo) y `deploy` (**fuera del grupo `docker`**, que equivale a root), con `~/.ssh` en 700 y `authorized_keys` en 600, vacío. La clave pública de `deploy` la carga el operador siguiendo el runbook.
 - Crea `/srv/pos` con sus subcarpetas, copia la configuración e instala `deploy.sh` en `/srv/pos/bin/`, con dueño root y permisos 755.
 
 **Parte 2: seguridad y servicios**
@@ -158,25 +161,36 @@ Se dispara con `push` a cualquier rama y con `pull_request`.
 - Pasos:
   1. `docker build --build-arg VITE_COMPANY_NAME=${{ vars.VITE_COMPANY_NAME }} -t pos-app:${{ github.sha }} .` (RF-18).
   2. Configura SSH con `VPS_SSH_KEY` (archivo temporal con permisos 600, que nunca se imprime) y `VPS_KNOWN_HOSTS`.
-  3. `docker save pos-app:<sha> | gzip | ssh deploy@$VPS_HOST sudo /srv/pos/bin/deploy.sh deploy <sha>`: la imagen viaja por stdin, sin registry.
-  4. `curl -fsS https://<dominio>/` y `curl -fsS https://<dominio>/api/auth/device`: prueban de punta a punta nginx, TLS y la app (RF-1, RF-16).
+  3. `tar -cz -C deploy compose.yml nginx mariadb | ssh deploy@$VPS_HOST sudo /srv/pos/bin/deploy.sh config <sha>`: sube y valida la configuración de esa versión (RF-24). Si es inválida, el job termina en rojo antes de tocar nada.
+  4. `docker save pos-app:<sha> | gzip | ssh deploy@$VPS_HOST sudo /srv/pos/bin/deploy.sh deploy <sha>`: la imagen viaja por stdin, sin registry, y `deploy` aplica la configuración ya validada.
+  5. `curl -fsS https://<dominio>/` y `curl -fsS https://<dominio>/api/auth/device`: prueban de punta a punta nginx, TLS y la app (RF-1, RF-16).
 - Si cualquier paso falla, el job queda en rojo y el despliegue figura como fallido en GitHub (RF-15).
 
-## `deploy/deploy.sh` (RF-14, RF-15, RF-16, RF-17, RF-22)
+## `deploy/deploy.sh` (RF-14, RF-15, RF-16, RF-17, RF-22, RF-24)
+
+**`config <sha>`** (RF-24): toma el `flock` y descomprime desde stdin en `/srv/pos/config/<sha>.staged/`. Después valida, sin tocar nada de lo que está corriendo:
+- `docker compose -f config/<sha>.staged/compose.yml config -q`;
+- `nginx -t` en un contenedor temporal `nginx:stable-alpine`, con las plantillas nuevas, el volumen `letsencrypt` en solo lectura y `POS_DOMAIN`. La imagen renderiza las plantillas antes de correr `nginx -t`.
+
+Si las dos validaciones pasan, renombra la carpeta a `config/<sha>/`. Si alguna falla, la borra y sale con código 1: la configuración activa queda igual.
 
 **`deploy <sha>`:**
 1. `flock -n /srv/pos/deploy.lock`, o espera hasta 10 minutos (RF-17).
-2. `gunzip | docker load` desde stdin. Verifica que exista `pos-app:<sha>`.
+2. `gunzip | docker load` desde stdin. Verifica que existan `pos-app:<sha>` y `config/<sha>/`.
 3. Guarda el tag activo de `.env.image` como `PREV`.
 4. `docker compose stop app`. Acá empieza el corte, aceptado por la spec.
-5. Corre `POS_IMAGE_TAG=<sha> docker compose run --rm migrate` (RF-14). Si falla, vuelve a levantar `app` con `PREV` y sale con código 1 (RF-15). La versión anterior solo arranca si la migración no llegó a aplicarse; si no, el runbook explica la recuperación (caso límite «Migración fallida»).
-6. Escribe `POS_IMAGE_TAG=<sha>` en `.env.image` y corre `docker compose up -d app`.
-7. Chequeo de salud: hasta 30 segundos esperando que `docker compose exec -T app python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/auth/device')"` responda. `GET /api/auth/device` responde 200 sin sesión y ya está en el contrato, así que no hace falta un endpoint nuevo. Si no responde, sale con código 1 (RF-16, RF-15).
-8. Borra las imágenes `pos-app` salvo las 3 más nuevas (incluida la activa) y corre `docker image prune -f` (RF-22).
+5. Copia `config/<sha>/` sobre `/srv/pos/` (`compose.yml`, `nginx/templates/`, `mariadb/50-pos.cnf`). Antes compara sumas de verificación para saber qué cambió (RF-24). Si cambió `50-pos.cnf`, hace `docker compose restart mariadb` y espera a que esté sana, aprovechando el corte.
+6. Corre `POS_IMAGE_TAG=<sha> docker compose run --rm migrate` (RF-14). Si falla, vuelve a aplicar `config/<PREV>/`, levanta `app` con `PREV` y sale con código 1 (RF-15). La versión anterior solo arranca si la migración no llegó a aplicarse; si no, el runbook explica la recuperación (caso límite «Migración fallida»).
+7. Escribe `POS_IMAGE_TAG=<sha>` en `.env.image` y corre `docker compose up -d app`.
+8. Chequeo de salud: hasta 30 segundos esperando que `docker compose exec -T app python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/auth/device')"` responda. `GET /api/auth/device` responde 200 sin sesión y ya está en el contrato, así que no hace falta un endpoint nuevo. Si no responde, sale con código 1 (RF-16, RF-15).
+9. Aplica el resto de la configuración (RF-24):
+   - si cambiaron las plantillas de nginx, `docker compose up -d --force-recreate nginx`;
+   - si cambió `compose.yml`, `docker compose up -d --remove-orphans`, que recrea solo los servicios cuya definición cambió.
+10. Borra las imágenes `pos-app` salvo las 3 más nuevas (incluida la activa), las carpetas `config/<sha>/` que no correspondan a esas 3 y corre `docker image prune -f` (RF-22).
 
 **`rollback <sha> [--downgrade <revisión>]`** (RF-15):
 - Si se pasa `--downgrade`, primero corre `alembic downgrade <revisión>` con la imagen **activa**, que es la que tiene esos scripts.
-- Después escribe `<sha>` en `.env.image`, hace `up -d app` y corre el chequeo de salud.
+- Después vuelve a aplicar `config/<sha>/` de esa versión, con la misma lógica de los pasos 5 y 9, escribe `<sha>` en `.env.image`, hace `up -d app` y corre el chequeo de salud.
 - `--help` advierte que el downgrade puede borrar datos y que no hay respaldos.
 
 **`status`:** muestra el tag activo, las imágenes disponibles y `docker compose ps`.
@@ -196,6 +210,8 @@ Un ruleset de GitHub sobre `main`, configurado a mano y documentado en el runboo
 - El entorno `production` solo acepta despliegues desde `main`. Los PR de forks no reciben secretos.
 - Los secretos de la app y de MariaDB **no pasan por GitHub**: viven solo en `/srv/pos/.env` y `/srv/pos/backend.env`.
 - El usuario `deploy` no está en el grupo `docker` y solo puede ejecutar `deploy.sh` con sudo.
+- Su clave pública se carga en `~deploy/.ssh/authorized_keys` con la opción `restrict`, que desactiva reenvío de puertos, agente, X11 y terminal interactiva. GitHub solo puede correr comandos sueltos por SSH, y el único con sudo es `deploy.sh`.
+- `deploy.sh` no se sincroniza desde GitHub. Corre como root, así que si GitHub pudiera reemplazarlo, tendría control total del servidor.
 
 ## Backend `[BE]`
 
@@ -221,13 +237,15 @@ Un ruleset de GitHub sobre `main`, configurado a mano y documentado en el runboo
 3. `.env` y `backend.env` con secretos nuevos (RF-8).
 4. Callback en Google Cloud.
 5. `init-cert.sh`.
-6. Configuración de GitHub.
-7. Primer despliegue.
-8. Cambio del PIN de `Administrador` (RF-8).
-9. Vuelta atrás (RF-15).
-10. Recuperación si un contenedor no vuelve solo (RF-21).
-11. Chequeo de certificados (RF-3).
-12. Disco, memoria e imágenes (`df -h`, `free -h`, `docker system df`) (RF-22).
+6. Clave de despliegue: generarla en la máquina del operador (`ssh-keygen -t ed25519`), cargar la pública en `~deploy/.ssh/authorized_keys` del VPS con `restrict` y la privada como secreto `VPS_SSH_KEY`.
+7. Configuración de GitHub.
+8. Primer despliegue.
+9. Cambio del PIN de `Administrador` (RF-8).
+10. Vuelta atrás (RF-15).
+11. Recuperación si un contenedor no vuelve solo (RF-21).
+12. Chequeo de certificados (RF-3).
+13. Disco, memoria e imágenes (`df -h`, `free -h`, `docker system df`) (RF-22).
+14. Qué se sincroniza solo (RF-24) y qué requiere volver a correr `provision.sh` (`deploy.sh`, `daemon.json`, temporizadores, firewall, SSH).
 
 **Otros:**
 - `docs/README.md`: agregar `deploy/` al mapa y `[INFRA]` a los prompts por fase.
@@ -248,6 +266,8 @@ Un ruleset de GitHub sobre `main`, configurado a mano y documentado en el runboo
 | Parar, migrar y arrancar en `deploy.sh` | `docker compose up -d` con `depends_on` | Con `up -d`, la versión vieja seguiría atendiendo mientras se migra, contra un esquema nuevo. |
 | Repositorio oficial de Docker | Paquetes `docker.io` de la distro | Versión al día de compose v2 en cualquier distro. |
 | `deploy` fuera del grupo `docker` y solo `deploy.sh` por sudo | `deploy` dentro del grupo `docker` | El grupo `docker` equivale a root. Así el acceso de GitHub queda limitado a desplegar (RF-19). |
+| Sincronizar `deploy/` (compose, nginx, MariaDB) en cada despliegue, validando antes de aplicar | Copiar la configuración a mano o hacer `git pull` en el VPS | A mano es fácil olvidarse y el VPS queda distinto del repo. `git pull` necesita credenciales del repo en el VPS. Validar antes evita que una plantilla rota tire abajo el sitio (RF-24). |
+| `deploy.sh` y el aprovisionamiento fuera de la sincronización | Sincronizar también `deploy.sh` y la configuración del host | `deploy.sh` corre como root. Si GitHub pudiera reemplazarlo, una credencial filtrada daría control total del servidor (RF-19). |
 | nftables en una tabla propia | `flush ruleset` o ufw | `flush ruleset` borra las reglas de Docker y rompe la red de los contenedores. Además, ni la base ni la app publican puertos, así que no dependen del firewall. |
 
 ## Riesgos y dudas
@@ -276,7 +296,7 @@ Un ruleset de GitHub sobre `main`, configurado a mano y documentado en el runboo
 | RF-11 | INFRA | Ruleset con checks obligatorios | PR con un test roto queda en rojo y sin merge |
 | RF-12 | INFRA | Ruleset: PR obligatorio, sin push directo | `git push origin main` rechazado |
 | RF-13 | INFRA | Job `deploy` con `needs` + `if` en `main` | Merge → despliegue sin intervención |
-| RF-14 | INFRA | `deploy.sh`, paso 5 (`migrate`) | Merge con una migración → base en el head nuevo |
+| RF-14 | INFRA | `deploy.sh`, paso 6 (`migrate`) | Merge con una migración → base en el head nuevo |
 | RF-15 | INFRA | Job en rojo + `deploy.sh rollback` + runbook | Despliegue roto a propósito → rojo → vuelta atrás manual |
 | RF-16 | INFRA | Chequeo de salud + entorno `production` | «Deployments» muestra el commit y el dominio responde |
 | RF-17 | INFRA | `concurrency` + `flock` | Dos merges seguidos: el segundo espera |
@@ -286,3 +306,4 @@ Un ruleset de GitHub sobre `main`, configurado a mano y documentado en el runboo
 | RF-21 | INFRA | `restart: unless-stopped` + runbook | `docker kill` de la app → vuelve sola |
 | RF-22 | INFRA | `daemon.json`, limpieza de imágenes y rotación de logs | Después de 4 despliegues quedan 3 imágenes `pos-app` |
 | RF-23 | INFRA | Volúmenes `db_data`, `avatars`, `letsencrypt` y `certbot_webroot` | `down` y `up -d` → datos, avatares y certificado intactos |
+| RF-24 | INFRA | `deploy.sh config` (validación) + pasos 5 y 9 de `deploy` + paso 3 del job | Un cambio en una plantilla de nginx llega con el merge; una plantilla rota deja el job en rojo y el sitio sigue funcionando |

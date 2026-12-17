@@ -51,6 +51,7 @@ Etiquetas: `[BE]` backend, `[FE]` frontend, `[INFRA]` servidor, despliegue y CI/
 - RF-21 [INFRA]: SI la app o la base se caen con el VPS encendido, ENTONCES EL SISTEMA las volverá a levantar automáticamente. SI no lo logra, ENTONCES el operador podrá levantarlas siguiendo un procedimiento documentado.
 - RF-22 [INFRA]: EL SISTEMA limitará el tamaño de logs, archivos temporales, versiones viejas desplegadas e imágenes de contenedores viejas para que no llenen el disco.
 - RF-23 [INFRA]: CUANDO se recreen o actualicen los contenedores, EL SISTEMA conservará los datos de la base, los avatares y los certificados.
+- RF-24 [INFRA]: CUANDO se despliegue una versión, EL SISTEMA aplicará en el VPS la configuración de contenedores, servidor web y base de datos que esa versión trae en el repositorio, de modo que el servidor no quede distinto del repositorio. SI esa configuración es inválida, ENTONCES EL SISTEMA no la aplicará, mantendrá la configuración anterior y marcará el despliegue en rojo.
 
 ## Requisitos no funcionales
 - **Recursos:** en operación normal del piloto, el sistema entra en 1 GB de RAM y 10 GB de disco sin que el sistema operativo mate procesos por falta de memoria. Debe quedar al menos un 30 % de disco libre.
@@ -86,12 +87,15 @@ Etiquetas: `[BE]` backend, `[FE]` frontend, `[INFRA]` servidor, despliegue y CI/
 - **Servidor web sin app:** si el servidor web exige que la app exista al arrancar, no levanta antes del primer despliegue ni mientras la app se reinicia.
 - **Imágenes y logs de contenedores:** las imágenes de cada versión y los logs de los contenedores, sin límite, llenan los 10 GB.
 - **Datos fuera de volúmenes:** al recrear un contenedor se pierde todo lo que no está en un volumen persistente (avatares, certificados, datos de la base).
+- **Configuración desincronizada:** un cambio en la configuración de contenedores, del servidor web o de la base que está en el repositorio pero no llega al VPS deja al servidor distinto de lo que dice el repo.
+- **Configuración inválida:** una plantilla del servidor web o un archivo de compose con errores, aplicado sin validar, tira abajo el sitio entero y no solo la versión nueva.
 - **Pérdida del VPS o de la base:** sin respaldos, se pierden todas las ventas, la caja y el catálogo del comercio.
 - **Callback de Google mal configurado:** el dominio de producción no está en los URIs autorizados y ningún equipo puede autorizarse.
 - **Cambio de dominio o DNS sin propagar:** el certificado no se emite y el acceso falla.
 
 ## Fuera de alcance
 - Respaldos de cualquier tipo (diarios o previos a cada despliegue) y su restauración. Quedan para una spec futura.
+- Aplicar automáticamente los cambios del aprovisionamiento del servidor (paquetes, firewall, SSH, rotación de logs, temporizadores y el propio script de despliegue). Se aplican a mano, volviendo a aprovisionar: permitir que GitHub los cambie le daría control total del servidor.
 - Monitoreo o alertas. El arranque al reiniciar el VPS (RF-20) y la recuperación automática ante caídas (RF-21) sí están en alcance.
 - Actualizaciones sin corte (zero-downtime).
 - Restringir los despliegues a una ventana horaria (se despliega en cada merge, a cualquier hora).
@@ -116,6 +120,7 @@ Etiquetas: `[BE]` backend, `[FE]` frontend, `[INFRA]` servidor, despliegue y CI/
 - Caída probada: al matar el contenedor de la app, vuelve a responder solo.
 - Persistencia probada: al recrear todos los contenedores, se conservan los datos, los avatares y el certificado.
 - Renovación probada: `certbot renew --dry-run` termina en verde.
+- Configuración probada: un cambio en la configuración del servidor web llega al VPS con el merge, y una configuración inválida deja el despliegue en rojo sin afectar el sitio.
 - Procedimientos documentados: despliegue, vuelta atrás de versión y rearranque.
 - `poetry run pytest`, `npm run typecheck`, `npm run build` y `npm test` en verde.
 - Fila de la spec actualizada en `docs/README.md`.

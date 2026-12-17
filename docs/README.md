@@ -32,7 +32,7 @@ Constitución → Contexto del agente → Spec → Clarificación → Plan → T
 
 | Spec | Estado |
 |---|---|
-| [`001-despliegue-vps-donweb`](specs/001-despliegue-vps-donweb/spec.md) | Tareas listas: 0 de 26 hechas |
+| [`001-despliegue-vps-donweb`](specs/001-despliegue-vps-donweb/spec.md) | Tareas listas: 0 de 27 hechas |
 
 ## Prompts por fase
 
