@@ -1,6 +1,6 @@
 """Test del ranking aproximado del buscador del POS."""
 
-from backend.infrastructure.persistence.search.text_matching import (
+from infrastructure.persistence.search.text_matching import (
     SearchFields,
     rank_candidates,
 )

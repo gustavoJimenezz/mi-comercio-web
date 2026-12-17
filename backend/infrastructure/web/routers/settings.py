@@ -13,16 +13,16 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from backend.application.use_cases.get_store_settings import GetStoreSettings
-from backend.application.use_cases.update_store_settings import UpdateStoreSettings
-from backend.domain.models.store_settings import (
+from application.use_cases.get_store_settings import GetStoreSettings
+from application.use_cases.update_store_settings import UpdateStoreSettings
+from domain.models.store_settings import (
     MAX_DEVICE_AUTH_DAYS,
     MIN_DEVICE_AUTH_DAYS,
     BusinessMode,
     StoreSettings,
 )
-from backend.domain.ports.store_settings_repository import StoreSettingsRepository
-from backend.infrastructure.web.dependencies import (
+from domain.ports.store_settings_repository import StoreSettingsRepository
+from infrastructure.web.dependencies import (
     get_session,
     get_store_settings_repo,
     require_admin,

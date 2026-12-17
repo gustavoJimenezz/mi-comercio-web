@@ -10,12 +10,12 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Optional
 
-from backend.application.use_cases.errors import NotFoundError
-from backend.domain.models.product import DEFAULT_VARIANT_LABEL, Product, ProductVariant
-from backend.domain.models.stock_movement import MovementType, StockMovement
-from backend.domain.models.unit import DEFAULT_UNIT, to_quantity
-from backend.domain.ports.product_repository import ProductRepository
-from backend.domain.ports.stock_movement_repository import StockMovementRepository
+from application.use_cases.errors import NotFoundError
+from domain.models.product import DEFAULT_VARIANT_LABEL, Product, ProductVariant
+from domain.models.stock_movement import MovementType, StockMovement
+from domain.models.unit import DEFAULT_UNIT, to_quantity
+from domain.ports.product_repository import ProductRepository
+from domain.ports.stock_movement_repository import StockMovementRepository
 
 
 def margin_from_price(cost: Decimal, price: Decimal) -> Decimal:

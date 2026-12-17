@@ -12,13 +12,13 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Callable, Optional
 
-from backend.application.use_cases.authenticate_user import VerifyUserPin
-from backend.application.use_cases.authorize_device import hash_token, new_token
-from backend.domain.models.device import Device
-from backend.domain.models.user import User
-from backend.domain.models.user_session import UserSession
-from backend.domain.ports.auth_repository import UserSessionRepository
-from backend.domain.ports.user_repository import UserRepository
+from application.use_cases.authenticate_user import VerifyUserPin
+from application.use_cases.authorize_device import hash_token, new_token
+from domain.models.device import Device
+from domain.models.user import User
+from domain.models.user_session import UserSession
+from domain.ports.auth_repository import UserSessionRepository
+from domain.ports.user_repository import UserRepository
 
 #: Cada cuánto se persiste ``last_activity_at`` (evita una escritura por request).
 _TOUCH_INTERVAL = timedelta(seconds=30)

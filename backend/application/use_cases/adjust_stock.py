@@ -9,11 +9,11 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Optional
 
-from backend.application.use_cases.errors import NotFoundError
-from backend.domain.models.stock_movement import MovementType, StockMovement
-from backend.domain.models.unit import to_quantity, validate_quantity
-from backend.domain.ports.product_repository import VariantRepository
-from backend.domain.ports.stock_movement_repository import StockMovementRepository
+from application.use_cases.errors import NotFoundError
+from domain.models.stock_movement import MovementType, StockMovement
+from domain.models.unit import to_quantity, validate_quantity
+from domain.ports.product_repository import VariantRepository
+from domain.ports.stock_movement_repository import StockMovementRepository
 
 _MANUAL_TYPES = {MovementType.RESTOCK, MovementType.ADJUSTMENT}
 

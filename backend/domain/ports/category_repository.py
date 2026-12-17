@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Optional
 from typing import runtime_checkable, Protocol
 
-from backend.domain.models.category import Category
+from domain.models.category import Category
 
 
 @runtime_checkable

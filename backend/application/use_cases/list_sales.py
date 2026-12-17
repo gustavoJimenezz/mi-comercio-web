@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from backend.domain.models.sale import Sale
-from backend.domain.ports.sale_query_repository import SaleQueryRepository
+from domain.models.sale import Sale
+from domain.ports.sale_query_repository import SaleQueryRepository
 
 
 class ListSales:

@@ -2,8 +2,8 @@
 
 from typing import Optional
 
-from backend.application.use_cases.import_categories import CategoryImportRow, ImportCategories
-from backend.domain.models.category import Category
+from application.use_cases.import_categories import CategoryImportRow, ImportCategories
+from domain.models.category import Category
 
 
 class _InMemoryCategoryRepo:

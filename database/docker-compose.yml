@@ -1,3 +1,5 @@
+name: mi-comercio-web
+
 services:
   mariadb:
     image: mariadb:10.11

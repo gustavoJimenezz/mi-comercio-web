@@ -42,17 +42,21 @@ poetry shell
 # Requiere Docker corriendo para la base de datos.
 # Configurar variables de entorno
 
+# database/.env
 DB_ROOT_PASSWORD=
 DB_NAME=
 DB_PORT=
+# backend/.env
 DATABASE_URL="mysql+pymysql://root:root@localhost:3306/kiosco_pos"
 ```
 
 **Base de datos**
 ```bash
+cd database
 docker compose up --build -d
 
 # Aplicar migraciones (correr tambien si hay cambios de esquema)
+cd ../backend
 poetry run alembic upgrade head
 ```
 
@@ -104,7 +108,7 @@ Al ejecutar `alembic upgrade head` se crea automáticamente un usuario administr
 poetry run pytest tests/ -m "not integration" -v
 
 # Con cobertura del dominio
-poetry run pytest tests/domain/ tests/unit/ --cov=backend/domain --cov-report=term-missing
+poetry run pytest tests/domain/ tests/unit/ --cov=domain --cov-report=term-missing
 
 # Integración (requiere MariaDB)
 POS_TEST_DB_URL="mysql+pymysql://root:root@localhost:3306/kiosco_test" \

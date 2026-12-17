@@ -12,9 +12,9 @@ from typing import Optional
 from fastapi import HTTPException, status
 from pydantic import BaseModel, Field
 
-from backend.domain.models.product import ProductVariant
-from backend.domain.models.user import User
-from backend.domain.ports.product_repository import VariantView
+from domain.models.product import ProductVariant
+from domain.models.user import User
+from domain.ports.product_repository import VariantView
 
 
 def user_avatar_url(user: User) -> Optional[str]:

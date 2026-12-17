@@ -6,17 +6,17 @@ from typing import Optional
 import bcrypt
 import pytest
 
-from backend.application.use_cases.authenticate_user import (
+from application.use_cases.authenticate_user import (
     AuthenticationError,
     NotAdminError,
     PinLockedError,
     VerifyUserPin,
 )
-from backend.application.use_cases.authorize_supervisor import (
+from application.use_cases.authorize_supervisor import (
     AuthorizeSupervisor,
     SupervisorRequiredError,
 )
-from backend.domain.models.user import MAX_FAILED_PIN_ATTEMPTS, User, UserRole
+from domain.models.user import MAX_FAILED_PIN_ATTEMPTS, User, UserRole
 
 # bcrypt con costo mínimo: los tests no necesitan un hash lento.
 _HASH_1234 = bcrypt.hashpw(b"1234", bcrypt.gensalt(rounds=4)).decode("utf-8")

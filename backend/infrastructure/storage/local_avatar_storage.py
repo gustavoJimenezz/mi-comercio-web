@@ -1,7 +1,7 @@
 """Almacenamiento de avatares en un directorio local del servidor.
 
-El directorio se configura con ``AVATARS_DIR`` (por defecto ``media/avatars``
-en la raíz del proyecto). Los nombres los genera el servidor (UUID), nunca el
+El directorio se configura con ``AVATARS_DIR`` (por defecto ``backend/media/avatars``).
+Los nombres los genera el servidor (UUID), nunca el
 cliente, y ``resolve`` solo acepta ese formato: no hay forma de leer otro
 archivo del disco.
 """
@@ -14,8 +14,8 @@ import uuid
 from pathlib import Path
 from typing import Optional
 
-#: Directorio por defecto, relativo a la raíz del proyecto.
-DEFAULT_AVATARS_DIR = Path(__file__).resolve().parents[3] / "media" / "avatars"
+#: Directorio por defecto: ``backend/media/avatars``.
+DEFAULT_AVATARS_DIR = Path(__file__).resolve().parents[2] / "media" / "avatars"
 
 _FILENAME_PATTERN = re.compile(r"^[0-9a-f]{32}\.(jpg|png|webp)$")
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Optional, Protocol, runtime_checkable
 
-from backend.domain.models.payment_method import PaymentMethod
+from domain.models.payment_method import PaymentMethod
 
 
 @runtime_checkable

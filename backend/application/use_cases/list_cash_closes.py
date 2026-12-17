@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import date
 
-from backend.domain.models.cash_close import CashCloseSummary
-from backend.domain.ports.cash_repository import CashReportRepository
+from domain.models.cash_close import CashCloseSummary
+from domain.ports.cash_repository import CashReportRepository
 
 
 class ListCashCloses:

@@ -20,18 +20,18 @@ from sqlalchemy import and_, inspect, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.domain.models.product import Product, ProductVariant
-from backend.domain.ports.product_repository import (
+from domain.models.product import Product, ProductVariant
+from domain.ports.product_repository import (
     ProductRepository,
     VariantRepository,
     VariantView,
 )
-from backend.infrastructure.persistence.search.text_matching import (
+from infrastructure.persistence.search.text_matching import (
     SearchFields,
     rank_candidates,
     tokenize,
 )
-from backend.infrastructure.persistence.tables import (
+from infrastructure.persistence.tables import (
     categories_table,
     price_history_table,
 )

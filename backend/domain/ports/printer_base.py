@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Protocol, runtime_checkable
 
-from backend.domain.models.sale import Sale
+from domain.models.sale import Sale
 
 
 @runtime_checkable

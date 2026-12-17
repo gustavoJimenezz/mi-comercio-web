@@ -71,7 +71,7 @@ Son funciones puras, sin SQLAlchemy ni dependencias externas (compatibles con CP
 - **Selección:** `useProductSearch({ onSelect })` avisa qué variante se eligió. Mientras no exista el carrito, la elección solo se muestra debajo del input ("Seleccionado: …").
 
 ## Tests
-- `tests/unit/infrastructure/test_text_matching.py`: prueba el ranking para nombres en distinto orden, errores de tipeo, acentos, categoría, código exacto y parcial, y búsquedas sin coincidencias.
+- `backend/tests/unit/infrastructure/test_text_matching.py`: prueba el ranking para nombres en distinto orden, errores de tipeo, acentos, categoría, código exacto y parcial, y búsquedas sin coincidencias.
 
 ## Pendientes
 - Conectar `onSelect` al carrito cuando se implemente.

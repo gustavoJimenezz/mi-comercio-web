@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Optional
 
-from backend.domain.models.store_settings import BusinessMode, StoreSettings
-from backend.domain.ports.store_settings_repository import StoreSettingsRepository
+from domain.models.store_settings import BusinessMode, StoreSettings
+from domain.ports.store_settings_repository import StoreSettingsRepository
 
 
 class UpdateStoreSettings:

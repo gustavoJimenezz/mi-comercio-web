@@ -10,8 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-from backend.domain.models.profit import DailyProfit, ProfitSummary
-from backend.domain.ports.cash_repository import ProfitReportRepository
+from domain.models.profit import DailyProfit, ProfitSummary
+from domain.ports.cash_repository import ProfitReportRepository
 
 MAX_RANGE_DAYS = 366
 

@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from backend.domain.ports.draft_cart_repository import DraftCartRepository
-from backend.domain.ports.product_repository import VariantRepository, VariantView
+from domain.ports.draft_cart_repository import DraftCartRepository
+from domain.ports.product_repository import VariantRepository, VariantView
 
 
 class RestoreDraftCart:

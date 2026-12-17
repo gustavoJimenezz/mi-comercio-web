@@ -13,10 +13,10 @@ from datetime import date as date_type
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from backend.application.use_cases.get_profit_report import GetProfitReport
-from backend.domain.models.profit import ProfitSummary
-from backend.infrastructure.persistence.mariadb_cash_repository import MariadbCashRepository
-from backend.infrastructure.web.dependencies import get_cash_repo, require_auth
+from application.use_cases.get_profit_report import GetProfitReport
+from domain.models.profit import ProfitSummary
+from infrastructure.persistence.mariadb_cash_repository import MariadbCashRepository
+from infrastructure.web.dependencies import get_cash_repo, require_auth
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
 

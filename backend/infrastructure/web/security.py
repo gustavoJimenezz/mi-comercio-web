@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from authlib.integrations.starlette_client import OAuth
 from fastapi import Response
 
-from backend.application.use_cases.authorize_device import normalize_emails
+from application.use_cases.authorize_device import normalize_emails
 
 DEVICE_COOKIE = "pos_device"
 SESSION_COOKIE = "pos_session"
@@ -70,7 +70,7 @@ def _required_env(name: str) -> str:
     """
     value = os.environ.get(name, "").strip()
     if not value:
-        raise RuntimeError(f"{name} no está definida. Ver .env.example.")
+        raise RuntimeError(f"{name} no está definida. Ver backend/.env.example.")
     return value
 
 

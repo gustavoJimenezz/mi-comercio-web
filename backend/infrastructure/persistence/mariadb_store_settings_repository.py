@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from backend.domain.models.store_settings import STORE_SETTINGS_ID, StoreSettings
-from backend.domain.ports.store_settings_repository import StoreSettingsRepository
+from domain.models.store_settings import STORE_SETTINGS_ID, StoreSettings
+from domain.ports.store_settings_repository import StoreSettingsRepository
 
 
 class MariadbStoreSettingsRepository:

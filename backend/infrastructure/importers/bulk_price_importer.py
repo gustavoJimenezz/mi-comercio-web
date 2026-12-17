@@ -34,9 +34,9 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Iterator, Union
 
-from backend.application.use_cases.manage_catalog import margin_from_price
-from backend.application.use_cases.update_bulk_prices import ImportRowError, ProductImportRow
-from backend.domain.models.unit import allows_fraction
+from application.use_cases.manage_catalog import margin_from_price
+from application.use_cases.update_bulk_prices import ImportRowError, ProductImportRow
+from domain.models.unit import allows_fraction
 
 _REQUIRED_COLUMNS = {"barcode", "name", "cost_price"}
 _UNASSIGNED = "(sin asignar)"

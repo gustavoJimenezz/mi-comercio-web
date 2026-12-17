@@ -8,8 +8,8 @@ from typing import Optional
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from backend.domain.models.device import Device
-from backend.domain.models.user_session import UserSession
+from domain.models.device import Device
+from domain.models.user_session import UserSession
 
 
 class MariadbDeviceRepository:

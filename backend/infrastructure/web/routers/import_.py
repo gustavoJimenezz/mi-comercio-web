@@ -22,26 +22,26 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from sqlalchemy.orm import Session
 
-from backend.application.use_cases.import_categories import (
+from application.use_cases.import_categories import (
     CategoryImportRow,
     ImportCategories,
 )
-from backend.application.use_cases.update_bulk_prices import (
+from application.use_cases.update_bulk_prices import (
     ImportResult,
     ImportRowError,
     UpdateBulkPrices,
 )
-from backend.infrastructure.importers.bulk_price_importer import (
+from infrastructure.importers.bulk_price_importer import (
     BulkPriceImporter,
     ImportSheet,
     is_blank_row,
 )
-from backend.infrastructure.persistence.mariadb_category_repository import MariaDbCategoryRepository
-from backend.infrastructure.persistence.mariadb_product_repository import MariadbProductRepository
-from backend.infrastructure.persistence.mariadb_stock_movement_repository import (
+from infrastructure.persistence.mariadb_category_repository import MariaDbCategoryRepository
+from infrastructure.persistence.mariadb_product_repository import MariadbProductRepository
+from infrastructure.persistence.mariadb_stock_movement_repository import (
     MariadbStockMovementRepository,
 )
-from backend.infrastructure.web.dependencies import get_session, require_admin
+from infrastructure.web.dependencies import get_session, require_admin
 
 router = APIRouter(prefix="/api/import", tags=["import"])
 logger = logging.getLogger(__name__)

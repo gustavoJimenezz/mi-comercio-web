@@ -7,7 +7,7 @@ from typing import Iterable, Optional
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend.domain.models.user import User, UserRole
+from domain.models.user import User, UserRole
 
 
 class MariadbUserRepository:

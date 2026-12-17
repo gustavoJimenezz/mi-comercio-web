@@ -20,10 +20,10 @@ from typing import Optional
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend.domain.models.cash_close import CashClose, CashCloseSummary
-from backend.domain.models.cash_movement import CashMovement, CashMovementType
-from backend.domain.models.profit import DailyProfit, ProfitSummary
-from backend.infrastructure.persistence.tables import (
+from domain.models.cash_close import CashClose, CashCloseSummary
+from domain.models.cash_movement import CashMovement, CashMovementType
+from domain.models.profit import DailyProfit, ProfitSummary
+from infrastructure.persistence.tables import (
     cash_movements_table,
     payment_methods_table,
     sale_items_table,

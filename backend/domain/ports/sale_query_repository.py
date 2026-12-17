@@ -7,7 +7,7 @@ from decimal import Decimal
 from typing import Protocol, runtime_checkable
 from uuid import UUID
 
-from backend.domain.models.sale import Sale
+from domain.models.sale import Sale
 
 
 @runtime_checkable

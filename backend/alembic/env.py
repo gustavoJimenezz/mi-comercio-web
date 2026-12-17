@@ -8,13 +8,15 @@ from alembic import context
 # Importamos el metadata de nuestro esquema para habilitar autogenerate.
 # Alembic compara este metadata contra el estado actual de la DB para
 # generar migraciones automáticas con `alembic revision --autogenerate`.
-from backend.infrastructure.persistence.tables import metadata as target_metadata
+from infrastructure.persistence.tables import metadata as target_metadata
 
-import os 
-from dotenv import load_dotenv # <--- Añadido
+import os
+from pathlib import Path
 
-# Cargar variables de entorno desde el archivo .env
-load_dotenv()
+from dotenv import load_dotenv
+
+# Cargar variables de entorno desde backend/.env
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 config = context.config
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Iterable, Optional, Protocol
 
-from backend.domain.models.user import User
+from domain.models.user import User
 
 
 class UserRepository(Protocol):

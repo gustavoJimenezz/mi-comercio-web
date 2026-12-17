@@ -11,9 +11,9 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.domain.models.stock_movement import MovementType, StockMovement
-from backend.domain.ports.stock_movement_repository import StockMovementRepository
-from backend.infrastructure.persistence.tables import (
+from domain.models.stock_movement import MovementType, StockMovement
+from domain.ports.stock_movement_repository import StockMovementRepository
+from infrastructure.persistence.tables import (
     product_variants_table,
     stock_movements_table,
 )

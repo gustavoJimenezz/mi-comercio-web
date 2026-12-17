@@ -29,10 +29,10 @@ from sqlalchemy import (
     Table,
 )
 
-from backend.domain.models.cash_movement import CashMovementType
-from backend.domain.models.stock_movement import MovementType
-from backend.domain.models.store_settings import BusinessMode
-from backend.domain.models.user import UserRole
+from domain.models.cash_movement import CashMovementType
+from domain.models.stock_movement import MovementType
+from domain.models.store_settings import BusinessMode
+from domain.models.user import UserRole
 
 metadata = MetaData()
 

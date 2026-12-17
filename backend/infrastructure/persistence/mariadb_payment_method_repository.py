@@ -8,8 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.domain.models.payment_method import PaymentMethod
-from backend.domain.ports.payment_method_repository import PaymentMethodRepository
+from domain.models.payment_method import PaymentMethod
+from domain.ports.payment_method_repository import PaymentMethodRepository
 
 
 class MariadbPaymentMethodRepository:

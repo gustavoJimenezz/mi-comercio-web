@@ -19,9 +19,9 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend.domain.models.sale import Sale, SaleItem, SalePayment
-from backend.domain.models.stock_movement import MovementType
-from backend.infrastructure.persistence.tables import (
+from domain.models.sale import Sale, SaleItem, SalePayment
+from domain.models.stock_movement import MovementType
+from infrastructure.persistence.tables import (
     payment_methods_table,
     product_variants_table,
     products_table,

@@ -13,15 +13,15 @@ from __future__ import annotations
 
 from typing import Optional
 
-from backend.application.use_cases.authenticate_user import VerifyUserPin
-from backend.application.use_cases.manage_user_avatar import (
+from application.use_cases.authenticate_user import VerifyUserPin
+from application.use_cases.manage_user_avatar import (
     RemoveUserAvatar,
     SetUserAvatar,
 )
-from backend.application.use_cases.manage_users import UpdateUser
-from backend.domain.models.user import User
-from backend.domain.ports.avatar_storage import AvatarStorage
-from backend.domain.ports.user_repository import UserRepository
+from application.use_cases.manage_users import UpdateUser
+from domain.models.user import User
+from domain.ports.avatar_storage import AvatarStorage
+from domain.ports.user_repository import UserRepository
 
 
 class VerifyOwnPin:

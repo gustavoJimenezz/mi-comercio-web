@@ -9,9 +9,9 @@ from __future__ import annotations
 from typing import Optional
 from uuid import UUID
 
-from backend.application.use_cases.errors import ConflictError, NotFoundError
-from backend.domain.ports.cash_repository import CashCloseRepository
-from backend.domain.ports.sale_repository import SaleRepository
+from application.use_cases.errors import ConflictError, NotFoundError
+from domain.ports.cash_repository import CashCloseRepository
+from domain.ports.sale_repository import SaleRepository
 
 
 class CancelSale:

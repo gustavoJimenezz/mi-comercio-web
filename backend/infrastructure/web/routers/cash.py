@@ -24,18 +24,18 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from backend.application.use_cases.add_cash_movement import AddCashMovement
-from backend.application.use_cases.close_cash_close import CloseCashClose
-from backend.application.use_cases.errors import NoOpenCashCloseError
-from backend.application.use_cases.get_or_open_cash_close import GetOrOpenCashClose
-from backend.application.use_cases.list_cash_closes import ListCashCloses
-from backend.domain.models.cash_close import CashCloseSummary
-from backend.domain.models.cash_movement import CashMovement, CashMovementType
-from backend.domain.models.profit import ProfitSummary
-from backend.domain.ports.payment_method_repository import PaymentMethodRepository
-from backend.domain.ports.user_repository import UserRepository
-from backend.infrastructure.persistence.mariadb_cash_repository import MariadbCashRepository
-from backend.infrastructure.web.dependencies import (
+from application.use_cases.add_cash_movement import AddCashMovement
+from application.use_cases.close_cash_close import CloseCashClose
+from application.use_cases.errors import NoOpenCashCloseError
+from application.use_cases.get_or_open_cash_close import GetOrOpenCashClose
+from application.use_cases.list_cash_closes import ListCashCloses
+from domain.models.cash_close import CashCloseSummary
+from domain.models.cash_movement import CashMovement, CashMovementType
+from domain.models.profit import ProfitSummary
+from domain.ports.payment_method_repository import PaymentMethodRepository
+from domain.ports.user_repository import UserRepository
+from infrastructure.persistence.mariadb_cash_repository import MariadbCashRepository
+from infrastructure.web.dependencies import (
     get_cash_repo,
     get_payment_method_repo,
     get_session,
@@ -43,7 +43,7 @@ from backend.infrastructure.web.dependencies import (
     require_auth,
     resolve_supervisor,
 )
-from backend.infrastructure.web.schemas import SupervisorCredentials, parse_decimal
+from infrastructure.web.schemas import SupervisorCredentials, parse_decimal
 
 router = APIRouter(prefix="/api/cash", tags=["cash"])
 

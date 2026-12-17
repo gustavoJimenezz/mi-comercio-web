@@ -5,13 +5,13 @@ from typing import Optional
 import bcrypt
 import pytest
 
-from backend.application.use_cases.errors import ConflictError
-from backend.application.use_cases.manage_users import (
+from application.use_cases.errors import ConflictError
+from application.use_cases.manage_users import (
     CreateUser,
     DeactivateUser,
     UpdateUser,
 )
-from backend.domain.models.user import User, UserRole
+from domain.models.user import User, UserRole
 
 _HASH = bcrypt.hashpw(b"1234", bcrypt.gensalt(rounds=4)).decode("utf-8")
 

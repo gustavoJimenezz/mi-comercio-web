@@ -9,8 +9,8 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 
-from backend.domain.models.cash_close import CashClose
-from backend.domain.ports.cash_repository import CashCloseRepository
+from domain.models.cash_close import CashClose
+from domain.ports.cash_repository import CashCloseRepository
 
 
 class GetOrOpenCashClose:

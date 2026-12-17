@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from backend.domain.ports.product_repository import VariantRepository, VariantView
+from domain.ports.product_repository import VariantRepository, VariantView
 
 
 class GetProductByCode:

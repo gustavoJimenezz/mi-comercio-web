@@ -5,8 +5,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional, Protocol
 
-from backend.domain.models.device import Device
-from backend.domain.models.user_session import UserSession
+from domain.models.device import Device
+from domain.models.user_session import UserSession
 
 
 class DeviceRepository(Protocol):

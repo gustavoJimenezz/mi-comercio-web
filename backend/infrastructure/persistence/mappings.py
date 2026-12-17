@@ -21,13 +21,13 @@ from __future__ import annotations
 
 from sqlalchemy.orm import registry, relationship
 
-from backend.domain.models.cash_close import CashClose
-from backend.domain.models.device import Device
-from backend.domain.models.payment_method import PaymentMethod
-from backend.domain.models.product import Product, ProductVariant
-from backend.domain.models.store_settings import StoreSettings
-from backend.domain.models.user import User
-from backend.domain.models.user_session import UserSession
+from domain.models.cash_close import CashClose
+from domain.models.device import Device
+from domain.models.payment_method import PaymentMethod
+from domain.models.product import Product, ProductVariant
+from domain.models.store_settings import StoreSettings
+from domain.models.user import User
+from domain.models.user_session import UserSession
 from .tables import (
     cash_closes_table,
     devices_table,

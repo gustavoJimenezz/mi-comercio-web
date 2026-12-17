@@ -9,9 +9,9 @@ from __future__ import annotations
 from datetime import date
 from typing import Optional, Protocol, runtime_checkable
 
-from backend.domain.models.cash_close import CashClose, CashCloseSummary
-from backend.domain.models.cash_movement import CashMovement
-from backend.domain.models.profit import DailyProfit, ProfitSummary
+from domain.models.cash_close import CashClose, CashCloseSummary
+from domain.models.cash_movement import CashMovement
+from domain.models.profit import DailyProfit, ProfitSummary
 
 
 @runtime_checkable

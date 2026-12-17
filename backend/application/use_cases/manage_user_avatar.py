@@ -10,10 +10,10 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from backend.application.use_cases.errors import NotFoundError
-from backend.domain.models.user import User
-from backend.domain.ports.avatar_storage import AvatarStorage
-from backend.domain.ports.user_repository import UserRepository
+from application.use_cases.errors import NotFoundError
+from domain.models.user import User
+from domain.ports.avatar_storage import AvatarStorage
+from domain.ports.user_repository import UserRepository
 
 logger = logging.getLogger(__name__)
 

@@ -15,8 +15,8 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Optional
 
-from backend.domain.models.cash_movement import CashMovement, CashMovementType
-from backend.domain.ports.cash_repository import CashMovementRepository
+from domain.models.cash_movement import CashMovement, CashMovementType
+from domain.ports.cash_repository import CashMovementRepository
 
 
 class AddCashMovement:

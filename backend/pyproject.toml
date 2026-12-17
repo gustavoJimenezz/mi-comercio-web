@@ -3,8 +3,7 @@ name = "mostrador-kiosco-punto-de-venta"
 version = "0.1.0"
 description = "Sistema POS offline-first para kioscos en Argentina"
 authors = ["gustavoJimenezz"]
-readme = "README.md"
-packages = [{ include = "backend" }]
+package-mode = false
 
 [tool.poetry.dependencies]
 python = ">=3.12,<3.15"
@@ -47,7 +46,7 @@ markers = [
 ]
 
 [tool.coverage.run]
-source = ["backend/domain"]
+source = ["domain"]
 omit = ["tests/*"]
 
 [tool.coverage.report]

@@ -4,7 +4,7 @@ pero no ajustar el stock."""
 import pytest
 from fastapi import HTTPException
 
-from backend.infrastructure.web.routers.admin import (
+from infrastructure.web.routers.admin import (
     StockMovementRequest,
     create_stock_movement,
 )

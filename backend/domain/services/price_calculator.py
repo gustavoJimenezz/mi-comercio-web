@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
 
-from backend.domain.models.price import Price
+from domain.models.price import Price
 
 
 class PriceCalculator:

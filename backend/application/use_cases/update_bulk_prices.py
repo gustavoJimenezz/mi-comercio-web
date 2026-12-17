@@ -23,15 +23,15 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import TYPE_CHECKING, Optional
 
-from backend.application.use_cases.manage_catalog import CreateProduct, VariantInput
-from backend.domain.models.product import DEFAULT_VARIANT_LABEL
-from backend.domain.models.stock_movement import MovementType, StockMovement
-from backend.domain.models.unit import DEFAULT_UNIT, to_quantity
-from backend.domain.ports.product_repository import ProductRepository
-from backend.domain.ports.stock_movement_repository import StockMovementRepository
+from application.use_cases.manage_catalog import CreateProduct, VariantInput
+from domain.models.product import DEFAULT_VARIANT_LABEL
+from domain.models.stock_movement import MovementType, StockMovement
+from domain.models.unit import DEFAULT_UNIT, to_quantity
+from domain.ports.product_repository import ProductRepository
+from domain.ports.stock_movement_repository import StockMovementRepository
 
 if TYPE_CHECKING:
-    from backend.domain.ports.category_repository import CategoryRepository
+    from domain.ports.category_repository import CategoryRepository
 
 
 @dataclass

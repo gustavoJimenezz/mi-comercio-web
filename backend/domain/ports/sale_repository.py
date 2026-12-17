@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Optional, Protocol, runtime_checkable
 from uuid import UUID
 
-from backend.domain.models.sale import Sale
+from domain.models.sale import Sale
 
 
 @runtime_checkable

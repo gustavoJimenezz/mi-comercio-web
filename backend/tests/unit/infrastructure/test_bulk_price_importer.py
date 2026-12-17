@@ -2,8 +2,8 @@
 
 from decimal import Decimal
 
-from backend.domain.models.price import Price
-from backend.infrastructure.importers.bulk_price_importer import (
+from domain.models.price import Price
+from infrastructure.importers.bulk_price_importer import (
     BulkPriceImporter,
     ImportSheet,
 )

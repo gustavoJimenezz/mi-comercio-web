@@ -18,15 +18,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from backend.application.use_cases.errors import NoOpenCashCloseError, NotFoundError
-from backend.application.use_cases.get_product_by_code import GetProductByCode
-from backend.application.use_cases.process_sale import PaymentLine, ProcessSale, SaleLine
-from backend.domain.ports.payment_method_repository import PaymentMethodRepository
-from backend.domain.ports.product_repository import VariantRepository
-from backend.domain.ports.user_repository import UserRepository
-from backend.infrastructure.persistence.mariadb_cash_repository import MariadbCashRepository
-from backend.infrastructure.persistence.mariadb_sale_repository import MariadbSaleRepository
-from backend.infrastructure.web.dependencies import (
+from application.use_cases.errors import NoOpenCashCloseError, NotFoundError
+from application.use_cases.get_product_by_code import GetProductByCode
+from application.use_cases.process_sale import PaymentLine, ProcessSale, SaleLine
+from domain.ports.payment_method_repository import PaymentMethodRepository
+from domain.ports.product_repository import VariantRepository
+from domain.ports.user_repository import UserRepository
+from infrastructure.persistence.mariadb_cash_repository import MariadbCashRepository
+from infrastructure.persistence.mariadb_sale_repository import MariadbSaleRepository
+from infrastructure.web.dependencies import (
     get_cash_repo,
     get_payment_method_repo,
     get_sale_repo,
@@ -35,7 +35,7 @@ from backend.infrastructure.web.dependencies import (
     get_variant_repo,
     require_auth,
 )
-from backend.infrastructure.web.schemas import (
+from infrastructure.web.schemas import (
     VariantResponse,
     parse_decimal,
     variant_view_to_response,

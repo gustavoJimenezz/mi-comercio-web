@@ -11,57 +11,57 @@ from typing import Generator, Optional
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
-from backend.application.use_cases.authenticate_user import (
+from application.use_cases.authenticate_user import (
     AuthenticationError,
     NotAdminError,
     PinLockedError,
     VerifyUserPin,
 )
-from backend.application.use_cases.authorize_device import ResolveDevice
-from backend.application.use_cases.authorize_supervisor import (
+from application.use_cases.authorize_device import ResolveDevice
+from application.use_cases.authorize_supervisor import (
     AuthorizeSupervisor,
     SupervisorRequiredError,
 )
-from backend.application.use_cases.user_session import (
+from application.use_cases.user_session import (
     ResolveSession,
     SessionContext,
 )
-from backend.domain.models.device import Device
-from backend.domain.models.user import UserRole
-from backend.domain.ports.user_repository import UserRepository
-from backend.infrastructure.persistence.mariadb_auth_repository import (
+from domain.models.device import Device
+from domain.models.user import UserRole
+from domain.ports.user_repository import UserRepository
+from infrastructure.persistence.mariadb_auth_repository import (
     MariadbDeviceRepository,
     MariadbUserSessionRepository,
 )
 
-from backend.infrastructure.persistence.mariadb_payment_method_repository import (
+from infrastructure.persistence.mariadb_payment_method_repository import (
     MariadbPaymentMethodRepository,
 )
-from backend.infrastructure.persistence.mariadb_product_repository import (
+from infrastructure.persistence.mariadb_product_repository import (
     MariadbProductRepository,
     MariadbVariantRepository,
 )
-from backend.infrastructure.persistence.mariadb_stock_movement_repository import (
+from infrastructure.persistence.mariadb_stock_movement_repository import (
     MariadbStockMovementRepository,
 )
-from backend.infrastructure.persistence.mariadb_store_settings_repository import (
+from infrastructure.persistence.mariadb_store_settings_repository import (
     MariadbStoreSettingsRepository,
 )
-from backend.infrastructure.persistence.mariadb_cash_repository import (
+from infrastructure.persistence.mariadb_cash_repository import (
     MariadbCashRepository,
 )
-from backend.infrastructure.persistence.mariadb_sale_repository import (
+from infrastructure.persistence.mariadb_sale_repository import (
     MariadbSaleRepository,
 )
-from backend.infrastructure.persistence.mariadb_user_repository import (
+from infrastructure.persistence.mariadb_user_repository import (
     MariadbUserRepository,
 )
-from backend.infrastructure.persistence.mariadb_category_repository import (
+from infrastructure.persistence.mariadb_category_repository import (
     MariaDbCategoryRepository,
 )
-from backend.infrastructure.storage.local_avatar_storage import LocalAvatarStorage
-from backend.infrastructure.web.schemas import SupervisorCredentials
-from backend.infrastructure.web.security import (
+from infrastructure.storage.local_avatar_storage import LocalAvatarStorage
+from infrastructure.web.schemas import SupervisorCredentials
+from infrastructure.web.security import (
     DEVICE_COOKIE,
     SESSION_COOKIE,
     AuthConfig,

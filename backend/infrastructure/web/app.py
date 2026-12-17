@@ -22,18 +22,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from backend.infrastructure.persistence.database import (
+from infrastructure.persistence.database import (
     create_mariadb_engine,
     create_session_factory,
 )
-from backend.infrastructure.persistence.mappings import configure_mappings
-from backend.infrastructure.storage.local_avatar_storage import (
+from infrastructure.persistence.mappings import configure_mappings
+from infrastructure.storage.local_avatar_storage import (
     LocalAvatarStorage,
     load_avatars_dir,
 )
-from backend.infrastructure.web.logging_config import setup_logging
-from backend.infrastructure.web.routers import admin, auth, cash, import_, pos, reports, settings
-from backend.infrastructure.web.security import (
+from infrastructure.web.logging_config import setup_logging
+from infrastructure.web.routers import admin, auth, cash, import_, pos, reports, settings
+from infrastructure.web.security import (
     OAUTH_STATE_COOKIE,
     create_oauth,
     load_auth_config,
@@ -41,7 +41,7 @@ from backend.infrastructure.web.security import (
 
 logger = logging.getLogger(__name__)
 
-_ALEMBIC_INI = Path(__file__).resolve().parents[3] / "alembic.ini"
+_ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
 
 
 def _get_database_url() -> str:

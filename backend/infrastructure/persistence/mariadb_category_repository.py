@@ -15,8 +15,8 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.domain.models.category import Category
-from backend.infrastructure.persistence.tables import categories_table
+from domain.models.category import Category
+from infrastructure.persistence.tables import categories_table
 
 
 class MariaDbCategoryRepository:

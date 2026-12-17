@@ -11,10 +11,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
-from backend.application.use_cases.errors import NoOpenCashCloseError
-from backend.domain.models.cash_close import CashCloseSummary
-from backend.domain.models.profit import ProfitSummary
-from backend.domain.ports.cash_repository import CashCloseRepository, CashReportRepository
+from application.use_cases.errors import NoOpenCashCloseError
+from domain.models.cash_close import CashCloseSummary
+from domain.models.profit import ProfitSummary
+from domain.ports.cash_repository import CashCloseRepository, CashReportRepository
 
 
 @dataclass(frozen=True)

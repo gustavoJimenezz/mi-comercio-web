@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional, Protocol, runtime_checkable
 
-from backend.domain.models.product import Product, ProductVariant
+from domain.models.product import Product, ProductVariant
 
 
 @dataclass(frozen=True)
@@ -38,7 +38,7 @@ class VariantView:
         Returns:
             Ej: "Yerba Playadito" o "Remera básica — Talle M".
         """
-        from backend.domain.models.product import DEFAULT_VARIANT_LABEL
+        from domain.models.product import DEFAULT_VARIANT_LABEL
 
         if self.variant.label == DEFAULT_VARIANT_LABEL:
             return self.product_name

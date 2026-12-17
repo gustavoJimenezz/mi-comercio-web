@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from backend.domain.models.store_settings import StoreSettings
-from backend.domain.ports.store_settings_repository import StoreSettingsRepository
+from domain.models.store_settings import StoreSettings
+from domain.ports.store_settings_repository import StoreSettingsRepository
 
 
 class GetStoreSettings:

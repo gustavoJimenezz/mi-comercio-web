@@ -7,10 +7,10 @@ El desarrollo sigue **SDD en modo spec-anchored**: la spec acompaña al código 
 
 ## Comandos
 Todos se ejecutan desde `frontend/`.
-- Ejecutar: `npm run dev` (http://localhost:5173). Necesita el backend corriendo: desde la raíz, `poetry run alembic upgrade head` y, desde `backend/`, `poetry run python3 main.py`.
+- Ejecutar: `npm run dev` (http://localhost:5173). Necesita la base (`cd ../database && docker compose up -d`) y el backend corriendo: desde `backend/`, `poetry run alembic upgrade head` y `poetry run python3 main.py`.
 - Typecheck: `npm run typecheck`
 - Build: `npm run build` (`tsc -b && vite build` → `dist/`)
-- Tests: en el frontend no se agregan tests nuevos (constitución §10). La suite existente corre con `npm test`. Si la spec incluye backend, sus tests siguen `../backend/AGENTS.md` (`poetry run pytest`).
+- Tests: en el frontend no se agregan tests nuevos (constitución §10). La suite existente corre con `npm test`. Si la spec incluye backend, sus tests siguen `../backend/AGENTS.md` (`cd ../backend && poetry run pytest`).
 - Lint/formato: [NECESITA ACLARACIÓN] no hay ESLint ni Prettier configurados.
 
 ## Estilo y convenciones
@@ -38,7 +38,7 @@ Todos se ejecutan desde `frontend/`.
 - `../docs/architecture/README_ESTRUCTURE_BACKEND.md`: estructura del backend.
 
 ## Al terminar cualquier tarea
-- `npm run typecheck` y `npm run build` en verde (y `poetry run pytest` si la tarea tocó backend).
+- `npm run typecheck` y `npm run build` en verde (y `poetry run pytest` desde `backend/` si la tarea tocó backend).
 - Marcar la tarea como hecha en `tasks.md`.
 - Si cambió el estado de una spec, actualizar su fila en `docs/README.md` (sección «Specs»).
 - Si la tarea cambió endpoints, `../docs/architecture/API-CONTRACT.md` tiene que quedar actualizado.

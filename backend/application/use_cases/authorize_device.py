@@ -13,13 +13,13 @@ import secrets
 from datetime import datetime, timedelta
 from typing import Callable, Iterable, Optional
 
-from backend.application.use_cases.errors import NotFoundError
-from backend.domain.models.device import Device
-from backend.domain.ports.auth_repository import (
+from application.use_cases.errors import NotFoundError
+from domain.models.device import Device
+from domain.ports.auth_repository import (
     DeviceRepository,
     UserSessionRepository,
 )
-from backend.domain.ports.store_settings_repository import StoreSettingsRepository
+from domain.ports.store_settings_repository import StoreSettingsRepository
 
 #: Cada cuánto se actualiza ``last_seen_at`` (evita una escritura por request).
 _TOUCH_INTERVAL = timedelta(minutes=5)

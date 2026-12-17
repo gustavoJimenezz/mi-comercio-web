@@ -30,46 +30,46 @@ from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from backend.application.use_cases.authenticate_user import (
+from application.use_cases.authenticate_user import (
     AuthenticationError,
     PinLockedError,
     VerifyUserPin,
 )
-from backend.application.use_cases.authorize_device import (
+from application.use_cases.authorize_device import (
     AccountNotAllowedError,
     AuthorizeDevice,
 )
-from backend.application.use_cases.manage_own_profile import (
+from application.use_cases.manage_own_profile import (
     SetOwnAvatar,
     UpdateOwnProfile,
     VerifyOwnPin,
 )
-from backend.application.use_cases.manage_user_avatar import (
+from application.use_cases.manage_user_avatar import (
     AVATAR_MEDIA_TYPES,
     MAX_AVATAR_BYTES,
 )
-from backend.application.use_cases.manage_users import MAX_IDLE_TIMEOUT_MINUTES
-from backend.application.use_cases.user_session import (
+from application.use_cases.manage_users import MAX_IDLE_TIMEOUT_MINUTES
+from application.use_cases.user_session import (
     EndSession,
     LockSession,
     SessionContext,
     StartSession,
     UnlockSession,
 )
-from backend.domain.models.device import Device
-from backend.domain.models.user import IDLE_TIMEOUT_DISABLED, User
-from backend.infrastructure.persistence.mariadb_auth_repository import (
+from domain.models.device import Device
+from domain.models.user import IDLE_TIMEOUT_DISABLED, User
+from infrastructure.persistence.mariadb_auth_repository import (
     MariadbDeviceRepository,
     MariadbUserSessionRepository,
 )
-from backend.infrastructure.persistence.mariadb_store_settings_repository import (
+from infrastructure.persistence.mariadb_store_settings_repository import (
     MariadbStoreSettingsRepository,
 )
-from backend.infrastructure.persistence.mariadb_user_repository import (
+from infrastructure.persistence.mariadb_user_repository import (
     MariadbUserRepository,
 )
-from backend.infrastructure.storage.local_avatar_storage import LocalAvatarStorage
-from backend.infrastructure.web.dependencies import (
+from infrastructure.storage.local_avatar_storage import LocalAvatarStorage
+from infrastructure.web.dependencies import (
     get_auth_config,
     get_avatar_storage,
     get_current_device,
@@ -83,8 +83,8 @@ from backend.infrastructure.web.dependencies import (
     require_auth,
     require_device,
 )
-from backend.infrastructure.web.schemas import user_avatar_url
-from backend.infrastructure.web.security import (
+from infrastructure.web.schemas import user_avatar_url
+from infrastructure.web.security import (
     DEVICE_COOKIE,
     SESSION_COOKIE,
     AuthConfig,

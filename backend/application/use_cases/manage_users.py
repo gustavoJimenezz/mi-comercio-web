@@ -14,14 +14,14 @@ from typing import Optional
 
 import bcrypt
 
-from backend.application.use_cases.errors import ConflictError, NotFoundError
-from backend.domain.models.user import (
+from application.use_cases.errors import ConflictError, NotFoundError
+from domain.models.user import (
     DEFAULT_IDLE_TIMEOUT_MINUTES,
     IDLE_TIMEOUT_DISABLED,
     User,
     UserRole,
 )
-from backend.domain.ports.user_repository import UserRepository
+from domain.ports.user_repository import UserRepository
 
 #: Largo máximo del nombre (columna ``users.name``).
 MAX_NAME_LENGTH = 100

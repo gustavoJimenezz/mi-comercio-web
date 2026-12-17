@@ -10,8 +10,8 @@ from __future__ import annotations
 import unicodedata
 from dataclasses import dataclass, field
 
-from backend.domain.models.category import Category
-from backend.domain.ports.category_repository import CategoryRepository
+from domain.models.category import Category
+from domain.ports.category_repository import CategoryRepository
 
 
 @dataclass(frozen=True)

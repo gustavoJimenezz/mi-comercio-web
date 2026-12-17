@@ -13,8 +13,8 @@ from typing import Callable
 
 import bcrypt
 
-from backend.domain.models.user import User
-from backend.domain.ports.user_repository import UserRepository
+from domain.models.user import User
+from domain.ports.user_repository import UserRepository
 
 
 class AuthenticationError(Exception):

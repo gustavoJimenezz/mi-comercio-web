@@ -10,12 +10,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 
-from backend.application.use_cases.errors import NoOpenCashCloseError, NotFoundError
-from backend.domain.models.sale import Sale, SaleItem, SalePayment
-from backend.domain.ports.cash_repository import CashCloseRepository
-from backend.domain.ports.payment_method_repository import PaymentMethodRepository
-from backend.domain.ports.product_repository import VariantRepository
-from backend.domain.ports.sale_repository import SaleRepository
+from application.use_cases.errors import NoOpenCashCloseError, NotFoundError
+from domain.models.sale import Sale, SaleItem, SalePayment
+from domain.ports.cash_repository import CashCloseRepository
+from domain.ports.payment_method_repository import PaymentMethodRepository
+from domain.ports.product_repository import VariantRepository
+from domain.ports.sale_repository import SaleRepository
 
 __all__ = ["NoOpenCashCloseError", "PaymentLine", "ProcessSale", "SaleLine"]
 

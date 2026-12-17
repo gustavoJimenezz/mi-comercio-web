@@ -44,5 +44,8 @@ vendor/mariadb/*
 excels/
 respaldo_de_datos/
 
+# Avatares subidos por los usuarios (datos, no código)
+media/
+
 # Configuración local de Claude Code
 .claude/

@@ -31,54 +31,54 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Upl
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from backend.application.use_cases.adjust_stock import AdjustStock
-from backend.application.use_cases.authorize_device import (
+from application.use_cases.adjust_stock import AdjustStock
+from application.use_cases.authorize_device import (
     ListAuthorizedDevices,
     RevokeDevice,
     hash_token,
 )
-from backend.application.use_cases.cancel_sale import CancelSale
-from backend.application.use_cases.errors import ConflictError, NotFoundError
-from backend.application.use_cases.manage_user_avatar import (
+from application.use_cases.cancel_sale import CancelSale
+from application.use_cases.errors import ConflictError, NotFoundError
+from application.use_cases.manage_user_avatar import (
     MAX_AVATAR_BYTES,
     RemoveUserAvatar,
     SetUserAvatar,
 )
-from backend.application.use_cases.manage_users import (
+from application.use_cases.manage_users import (
     MAX_IDLE_TIMEOUT_MINUTES,
     MIN_IDLE_TIMEOUT_MINUTES,
     CreateUser,
     DeactivateUser,
     UpdateUser,
 )
-from backend.application.use_cases.manage_catalog import (
+from application.use_cases.manage_catalog import (
     AddVariant,
     CreateProduct,
     VariantInput,
     margin_from_price,
 )
-from backend.domain.models.category import Category
-from backend.domain.models.payment_method import PaymentMethod
-from backend.domain.models.product import DEFAULT_VARIANT_LABEL, Product
-from backend.domain.models.user import DEFAULT_IDLE_TIMEOUT_MINUTES, User, UserRole
-from backend.domain.models.unit import DEFAULT_UNIT, allows_fraction, normalize_unit, to_quantity
-from backend.domain.ports.category_repository import CategoryRepository
-from backend.domain.ports.payment_method_repository import PaymentMethodRepository
-from backend.domain.ports.product_repository import ProductRepository, VariantRepository
-from backend.domain.models.stock_movement import StockMovement
-from backend.domain.ports.stock_movement_repository import StockMovementRepository
-from backend.infrastructure.persistence.mariadb_auth_repository import (
+from domain.models.category import Category
+from domain.models.payment_method import PaymentMethod
+from domain.models.product import DEFAULT_VARIANT_LABEL, Product
+from domain.models.user import DEFAULT_IDLE_TIMEOUT_MINUTES, User, UserRole
+from domain.models.unit import DEFAULT_UNIT, allows_fraction, normalize_unit, to_quantity
+from domain.ports.category_repository import CategoryRepository
+from domain.ports.payment_method_repository import PaymentMethodRepository
+from domain.ports.product_repository import ProductRepository, VariantRepository
+from domain.models.stock_movement import StockMovement
+from domain.ports.stock_movement_repository import StockMovementRepository
+from infrastructure.persistence.mariadb_auth_repository import (
     MariadbDeviceRepository,
     MariadbUserSessionRepository,
 )
-from backend.infrastructure.persistence.mariadb_cash_repository import MariadbCashRepository
-from backend.infrastructure.persistence.mariadb_sale_repository import MariadbSaleRepository
-from backend.infrastructure.persistence.mariadb_store_settings_repository import (
+from infrastructure.persistence.mariadb_cash_repository import MariadbCashRepository
+from infrastructure.persistence.mariadb_sale_repository import MariadbSaleRepository
+from infrastructure.persistence.mariadb_store_settings_repository import (
     MariadbStoreSettingsRepository,
 )
-from backend.infrastructure.persistence.mariadb_user_repository import MariadbUserRepository
-from backend.infrastructure.storage.local_avatar_storage import LocalAvatarStorage
-from backend.infrastructure.web.dependencies import (
+from infrastructure.persistence.mariadb_user_repository import MariadbUserRepository
+from infrastructure.storage.local_avatar_storage import LocalAvatarStorage
+from infrastructure.web.dependencies import (
     get_avatar_storage,
     get_cash_repo,
     get_category_repo,
@@ -96,8 +96,8 @@ from backend.infrastructure.web.dependencies import (
     require_auth,
     resolve_supervisor,
 )
-from backend.infrastructure.web.security import DEVICE_COOKIE
-from backend.infrastructure.web.schemas import (
+from infrastructure.web.security import DEVICE_COOKIE
+from infrastructure.web.schemas import (
     SupervisorCredentials,
     VariantAdminResponse,
     VariantResponse,

@@ -7,12 +7,12 @@ El desarrollo sigue **SDD en modo spec-anchored**, igual que el frontend: el bac
 [NECESITA ACLARACIÓN] cómo se especifica un cambio que es solo de backend y no tiene UI asociada.
 
 ## Comandos
-Salvo que se indique otra cosa, se ejecutan desde la raíz del repo (ahí están `pyproject.toml`, `alembic/` y `tests/`). Siempre `python3`, nunca `python`; scripts y módulos con `poetry run`.
+Todos se ejecutan desde `backend/` (ahí están `pyproject.toml`, `main.py`, `alembic/` y `tests/`). Siempre `python3`, nunca `python`; scripts y módulos con `poetry run`.
 - Instalar: `poetry install`
-- Base de datos: `docker compose up -d mariadb`. Las variables van en `.env` (ver `.env.example`); la app no arranca si falta alguna obligatoria.
+- Base de datos: `cd ../database && docker compose up -d` (variables en `database/.env`). Las del backend van en `backend/.env` (ver `.env.example`); la app no arranca si falta alguna obligatoria.
 - Migraciones: `poetry run alembic upgrade head` antes de levantar el servidor. La app solo verifica que el esquema esté al día y no arranca si no lo está.
-- Ejecutar: desde `backend/`, `poetry run python3 main.py` (desde la raíz: `poetry run python3 -m backend.main`; http://localhost:8000, docs en `/api/docs`). Con `POS_RELOAD=true` recarga al guardar.
-- Tests: `poetry run pytest` (nunca `python -m pytest`). Cobertura: `poetry run pytest --cov` (exige 100 % en `backend/domain/`). Los tests de integración llevan la marca `integration` y necesitan `POS_TEST_DB_URL`.
+- Ejecutar: `poetry run python3 main.py` (http://localhost:8000, docs en `/api/docs`). Con `POS_RELOAD=true` recarga al guardar.
+- Tests: `poetry run pytest` (nunca `python -m pytest`). Cobertura: `poetry run pytest --cov` (exige 100 % en `domain/`). Los tests de integración llevan la marca `integration` y necesitan `POS_TEST_DB_URL`.
 - Lint/formato: [NECESITA ACLARACIÓN] no hay Ruff, Black ni mypy configurados.
 
 ## Estilo y convenciones
