@@ -23,7 +23,7 @@ Constitución → Contexto del agente → Spec → Clarificación → Plan → T
 | Constitución transversal | `constitution.md` | Principios de los cambios que tocan los dos entornos |
 | Constituciones por entorno | `../backend/docs/constitution.md`, `../frontend/docs/constitution.md` | Reglas del código de cada entorno |
 | Contexto del agente | `../AGENTS.md`, `../backend/AGENTS.md`, `../frontend/AGENTS.md` | Comandos, estilo y reglas de cada nivel |
-| Plantilla de spec | `templates/spec.md` | Base para cada `specs/NNN-<nombre>/spec.md`, con RF `[BE]` y `[FE]` |
+| Plantilla de spec | `templates/spec.md` | Base para cada `specs/NNN-<nombre>/spec.md`, con RF `[BE]`, `[FE]` e `[INFRA]` |
 | Specs | `specs/NNN-<nombre>/` | `spec.md` (QUÉ y POR QUÉ), `plan.md` (CÓMO, por entorno), `tasks.md` (solo si hay trabajo pendiente) |
 | Contrato REST | `../backend/docs/architecture/API-CONTRACT.md` | Fuente de los tipos TS. Se actualiza antes que el frontend |
 | Esquema y estructura | `../backend/docs/architecture/SCHEMA-DB.md`, `../backend/docs/architecture/README_ESTRUCTURE_BACKEND.md` | Tablas y capas del backend |
@@ -32,7 +32,7 @@ Constitución → Contexto del agente → Spec → Clarificación → Plan → T
 
 | Spec | Estado |
 |---|---|
-| — | Todavía no hay specs. La próxima será la `001`. |
+| [`001-despliegue-vps-donweb`](specs/001-despliegue-vps-donweb/spec.md) | Tareas listas: 0 de 25 hechas |
 
 ## Prompts por fase
 

@@ -1,0 +1,115 @@
+# Spec 001 — Despliegue en VPS DonWeb con CI/CD de GitHub
+
+## Contexto y objetivo
+El POS hoy solo corre en desarrollo. Para que un comercio piloto venda con él de verdad, hay que publicarlo en un VPS de DonWeb (1 vCPU, 1 GB de RAM, 10 GB NVMe, 1 TB de transferencia), con un dominio propio y HTTPS. El login con Google, que autoriza los equipos, no funciona sin HTTPS. El objetivo es dejar el sistema accesible y seguro para el piloto: cada cambio se verifica automáticamente en GitHub (CI) y lo que llega a `main` se despliega solo en el VPS (CD). Esta etapa no incluye respaldos. El comercio opera con datos reales y se acepta el riesgo de perderlos; los respaldos se definen en una spec futura.
+
+## Usuarios / actores
+- **Comercio piloto** (cajeros y administrador): usan el POS desde el navegador de cada caja, con datos reales.
+- **Desarrollador/operador** (dueño del proyecto, único desarrollador del repositorio): mergea a `main`, supervisa los despliegues y recupera el sistema a mano cuando falla.
+- **Cuentas Google autorizadas** (`GOOGLE_ALLOWED_EMAILS`): autorizan los equipos del comercio.
+
+## Historias de usuario
+- H1: Como cajero del comercio quiero entrar al POS por una dirección web segura para vender desde la caja.
+- H2: Como operador quiero que cada cambio se verifique solo en GitHub y que lo que llega a `main` se despliegue solo, para no hacer despliegues manuales ni publicar código roto.
+- H3: Como dueño del comercio quiero que las ventas y la caja muestren la hora de Argentina para que los reportes diarios cierren bien.
+- H4: Como dueño del comercio quiero que el sistema vuelva solo después de un reinicio del servidor para poder vender sin esperar al operador.
+
+## Requisitos funcionales (criterios de aceptación en EARS)
+Etiquetas: `[BE]` backend, `[FE]` frontend, `[INFRA]` servidor, despliegue y CI/CD.
+
+### Acceso
+- RF-1 [INFRA]: EL SISTEMA estará accesible públicamente en un dominio propio, solo por HTTPS y con un certificado válido.
+- RF-2 [INFRA]: CUANDO alguien entre por HTTP, EL SISTEMA lo redirigirá a la misma dirección en HTTPS.
+- RF-3 [INFRA]: EL SISTEMA renovará el certificado HTTPS antes de que venza, sin que el operador intervenga.
+- RF-4 [FE]: CUANDO un usuario abra el dominio, EL SISTEMA mostrará la SPA servida desde el mismo origen que la API `/api`.
+- RF-5 [BE]: MIENTRAS el sistema corra en producción, EL SISTEMA emitirá las cookies de sesión con la bandera `Secure`, y el login con Google usará la URL pública HTTPS como base del callback.
+
+### Seguridad del servidor
+- RF-6 [INFRA]: EL SISTEMA no expondrá a Internet la base de datos ni ningún puerto que no sea web (HTTP/HTTPS) o de administración remota.
+- RF-7 [INFRA]: SI alguien intenta administrar el servidor sin credenciales válidas, ENTONCES EL SISTEMA rechazará el acceso. La administración remota no se hace con contraseña de root.
+- RF-8 [INFRA]: Antes de habilitar el uso del comercio, EL SISTEMA no tendrá ningún usuario con el PIN por defecto (`1234`) ni secretos de desarrollo (`SECRET_KEY`, contraseñas de base) reutilizados en producción.
+
+### Hora
+- RF-9 [INFRA]: EL SISTEMA registrará ventas, movimientos de caja, sesiones y reportes en la hora de Argentina (America/Argentina/Buenos_Aires), cualquiera sea la zona horaria por defecto del VPS.
+
+### Integración continua (CI)
+- RF-10 [INFRA]: CUANDO se haga push a cualquier rama o se abra o actualice un pull request, EL SISTEMA ejecutará en GitHub la verificación completa y mostrará el resultado en el commit o el PR. Incluye `poetry run pytest` con los tests de integración contra una MariaDB real, `npm run typecheck`, `npm run build` y `npm test`.
+- RF-11 [INFRA]: SI la verificación falla, ENTONCES EL SISTEMA marcará el PR en rojo y no permitirá mergearlo a `main`.
+- RF-12 [INFRA]: EL SISTEMA no permitirá llevar cambios a `main` sin pasar por un PR con CI en verde. No se exige la aprobación de otra persona (hay un único desarrollador).
+
+### Despliegue continuo (CD)
+- RF-13 [INFRA]: CUANDO se mergee un cambio a `main` y la CI esté en verde, EL SISTEMA lo desplegará automáticamente en el VPS, sin intervención del operador.
+- RF-14 [INFRA]: CUANDO se despliegue una versión, EL SISTEMA dejará el esquema de la base en la revisión que esa versión requiere antes de volver a atender pedidos.
+- RF-15 [INFRA]: SI un despliegue falla (migración, arranque o verificación posterior), ENTONCES EL SISTEMA marcará el despliegue en rojo en GitHub, y el operador podrá volver a mano a la versión anterior del código siguiendo un procedimiento documentado.
+- RF-16 [INFRA]: CUANDO termine un despliegue, EL SISTEMA verificará que la app responde en el dominio y dejará registrado en GitHub qué commit quedó desplegado.
+- RF-17 [INFRA]: MIENTRAS haya un despliegue en curso, EL SISTEMA no empezará otro en paralelo. Los merges siguientes esperan su turno.
+- RF-18 [INFRA]: EL SISTEMA no compilará el frontend en el VPS: el bundle llega ya generado y verificado por la CI.
+- RF-19 [INFRA]: EL SISTEMA guardará las credenciales de acceso al VPS y los secretos de despliegue como secretos de GitHub, nunca en el repositorio. El acceso que usa GitHub queda limitado a desplegar.
+
+### Operación
+- RF-20 [INFRA]: CUANDO el VPS arranque (por ejemplo, tras un reinicio de DonWeb), EL SISTEMA levantará solo la base de datos y la app, sin intervención del operador.
+- RF-21 [INFRA]: SI la app o la base se caen con el VPS encendido, ENTONCES el operador podrá volver a levantarlas siguiendo un procedimiento documentado.
+- RF-22 [INFRA]: EL SISTEMA limitará el tamaño de logs, archivos temporales y versiones viejas desplegadas para que no llenen el disco.
+
+## Requisitos no funcionales
+- **Recursos:** en operación normal del piloto, el sistema entra en 1 GB de RAM y 10 GB de disco sin que el sistema operativo mate procesos por falta de memoria. Debe quedar al menos un 30 % de disco libre.
+- **Sistema operativo:** una distribución Linux liviana, para dejarle la mayor parte de la memoria a la app y a la base. La distribución concreta se elige en el plan.
+- **Disponibilidad:** solo en horario del comercio. Cada despliegue puede causar un corte breve, y como el despliegue es automático al mergear, ese corte puede caer en horario de atención: el riesgo se acepta. Si un despliegue falla, se recupera a mano. No hay monitoreo ni alertas (ver Fuera de alcance).
+- **Duración del despliegue:** desde el merge hasta la app respondiendo con la versión nueva, el corte visible para el comercio debe ser de pocos minutos.
+- **Pérdida de datos:** esta etapa no tiene respaldos. Si una migración rompe los datos o se pierde el VPS, los datos se pierden: el riesgo se acepta de forma explícita.
+- **Seguridad:** HTTPS obligatorio, secretos solo en el servidor y en GitHub y nunca en el repositorio, base de datos no accesible desde Internet.
+- **Documentación:** el despliegue, la vuelta atrás de versión y el rearranque quedan documentados en español y se pueden repetir.
+- **Idioma:** documentación y mensajes en español.
+
+## Impacto en contrato y esquema
+- `API-CONTRACT.md`: ninguno. No hay endpoints nuevos ni modificados.
+- `SCHEMA-DB.md`: ninguno. No hay tablas ni columnas nuevas.
+- Repositorio: se suman los flujos de GitHub Actions (CI y CD), secretos del repo y protección de la rama `main`. El detalle va en el plan.
+- Configuración: cambian los valores de producción de `backend/.env` (`PUBLIC_BASE_URL`, `COOKIE_SECURE`, secretos, `GOOGLE_*`) y la forma de levantar MariaDB fuera del desarrollo.
+
+## Casos límite
+- **Sin memoria:** con 1 GB, un pico (importación de una lista de precios grande, despliegue mientras se vende) podría agotar la RAM, y el sistema operativo podría matar MariaDB en medio de una venta.
+- **Disco lleno:** logs o versiones viejas acumuladas llenan los 10 GB y la base deja de escribir.
+- **Certificado vencido:** si la renovación falla, el navegador bloquea el acceso y el login con Google deja de funcionar.
+- **Zona horaria:** el VPS en UTC hace que una venta de las 22:00 quede registrada al día siguiente y descuadra la ganancia diaria y el historial de caja.
+- **Migración fallida a mitad de camino:** la base queda en una revisión intermedia y el backend se niega a arrancar. Con el despliegue automático, esto puede pasar sin el operador presente. Sin respaldos, no hay forma de volver a los datos previos.
+- **Merge en horario de atención:** el despliegue corta una venta o un cobro en curso. El cajero tiene que poder reintentar sin duplicar la venta.
+- **Merges seguidos:** dos merges en pocos minutos disparan dos despliegues. El segundo no debe pisar al primero.
+- **VPS inaccesible desde GitHub:** el VPS está apagado, sin red, o la credencial de despliegue fue revocada. El despliegue falla y la versión anterior sigue en pie.
+- **CI en verde pero fallo en el VPS:** los tests pasan en GitHub pero la app no arranca en producción (variable de entorno faltante, migración que choca con datos reales).
+- **Push directo a `main`:** salteando el PR, se despliega código sin verificar.
+- **Secreto filtrado:** la credencial de despliegue queda expuesta en un log de GitHub Actions o en un fork.
+- **Reinicio del VPS por DonWeb:** la base tiene que estar lista antes de que la app intente conectarse. Si no, la app no arranca aunque el VPS haya vuelto.
+- **Pérdida del VPS o de la base:** sin respaldos, se pierden todas las ventas, la caja y el catálogo del comercio.
+- **Callback de Google mal configurado:** el dominio de producción no está en los URIs autorizados y ningún equipo puede autorizarse.
+- **Cambio de dominio o DNS sin propagar:** el certificado no se emite y el acceso falla.
+
+## Fuera de alcance
+- Respaldos de cualquier tipo (diarios o previos a cada despliegue) y su restauración. Quedan para una spec futura.
+- Recuperación automática de la app o la base cuando se caen con el VPS encendido, y monitoreo o alertas. El arranque al reiniciar el VPS sí está en alcance (RF-20).
+- Actualizaciones sin corte (zero-downtime).
+- Restringir los despliegues a una ventana horaria (se despliega en cada merge, a cualquier hora).
+- Vuelta atrás automática: la vuelta atrás la hace el operador, y solo de la versión del código.
+- Aprobación de otra persona para mergear a `main`.
+- Notificaciones fuera de GitHub (mail, WhatsApp) sobre el resultado de los despliegues.
+- Ocultar o proteger la documentación interactiva de la API: `/api/docs` y `/api/redoc` quedan públicas en producción.
+- Alta disponibilidad, réplicas o balanceo de carga.
+- Varios comercios o varias instancias en el mismo VPS.
+- Entornos de staging o de pruebas separados.
+- Migrar datos del entorno de desarrollo a producción.
+- Cambios de funcionalidad del POS.
+
+## Criterios de finalización
+- Cada RF `[INFRA]` tiene su verificación manual sobre el VPS o en GitHub aprobada: acceso por HTTPS, redirección desde HTTP, puertos cerrados y hora de Argentina en una venta de prueba.
+- RF-4 `[FE]`: recorrido manual completo en el dominio (autorizar un equipo con Google, entrar con PIN, vender, cerrar caja).
+- RF-5 `[BE]`: comportamiento verificado. Si requiere un cambio de código, con su test.
+- CI probada: un PR con un test roto (unitario o de integración) queda en rojo y no se puede mergear, y uno sano queda en verde.
+- CD probado: un merge a `main` se despliega solo con su migración, la app responde en el dominio y GitHub registra el commit desplegado.
+- Un despliegue que falla a propósito queda en rojo y la versión anterior se recupera con el procedimiento de vuelta atrás.
+- Reinicio probado: después de reiniciar el VPS, la app vuelve a responder en el dominio sin intervención.
+- Procedimientos documentados: despliegue, vuelta atrás de versión y rearranque.
+- `poetry run pytest`, `npm run typecheck`, `npm run build` y `npm test` en verde.
+- Fila de la spec actualizada en `docs/README.md`.
+
+## Dudas abiertas
+- [NECESITA ACLARACIÓN] Nombre y extensión del dominio (.com o .com.ar). Un .com.ar requiere registro en NIC Argentina con CUIT. Hace falta antes de desplegar, no para el plan.
