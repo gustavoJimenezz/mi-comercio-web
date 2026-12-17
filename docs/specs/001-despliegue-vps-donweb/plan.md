@@ -4,224 +4,285 @@ Spec: [`spec.md`](spec.md). Este documento describe el CÓMO. Ningún RF queda s
 
 ## Resumen
 
-El cambio es casi todo infraestructura. No hay endpoints nuevos, cambios de esquema ni cambios de comportamiento en el código de la app. Se agregan:
+Todo corre en contenedores orquestados con **Docker Compose** (v2, plugin `docker compose`): nginx, certbot, MariaDB y la app. No hay endpoints nuevos, cambios de esquema ni cambios de comportamiento en el código de la app. Se agregan estos archivos:
 
-- `.github/workflows/ci.yml`: CI en cada push y PR, y despliegue al VPS cuando el push es a `main`.
-- `deploy/`: archivos de configuración del servidor, scripts de aprovisionamiento y de despliegue, y el runbook en español.
-- Un test de backend para RF-5, el único RF `[BE]`.
-- Configuración manual en GitHub (protección de `main`, entorno `production`, secretos) y en DonWeb (VPS y DNS).
+| Archivo | Para qué |
+|---|---|
+| `Dockerfile` y `.dockerignore` (raíz) | Imagen de la app con el frontend ya compilado |
+| `deploy/compose.yml` | Los 5 servicios de producción |
+| `deploy/nginx/templates/` | Configuración de nginx |
+| `deploy/mariadb/50-pos.cnf` | Ajustes de memoria de MariaDB |
+| `deploy/docker/daemon.json` | Rotación de logs de Docker |
+| `deploy/init-cert.sh` | Emisión del primer certificado |
+| `deploy/systemd/pos-certbot-renew.{service,timer}` | Renovación periódica del certificado |
+| `deploy/provision.sh` | Preparación inicial del VPS |
+| `deploy/deploy.sh` | Despliegue y vuelta atrás |
+| `deploy/README.md` | Runbook |
+| `.github/workflows/ci.yml` | CI y despliegue |
+| `backend/tests/unit/infrastructure/test_auth_config.py` | Test del único RF `[BE]` |
+
+Además hay configuración manual en GitHub (protección de `main`, entorno `production`, secretos) y en DonWeb (VPS y DNS). El `docker-compose.yml` de la raíz sigue siendo solo para desarrollo.
 
 ## Arquitectura de producción
 
 ```
-Internet ──443/80──▶ Caddy (TLS automático, HTTP→HTTPS)
-                          │ reverse proxy a 127.0.0.1:8000
-                          ▼
-                     pos.service (systemd) ── uvicorn, 1 worker, TZ=America/Argentina/Buenos_Aires
-                          │ FastAPI sirve /api y frontend/dist desde el mismo origen
-                          ▼
-                     mariadb.service (paquete del sistema, solo 127.0.0.1)
+Internet ──80/443──▶ nginx (único servicio que publica puertos)
+                        │ proxy a app:8000 por la red interna de Docker
+                        ▼
+                      app (imagen pos-app:<sha>, 1 worker)  ◀── migrate (un solo uso: alembic upgrade head)
+                        │
+                        ▼
+                      mariadb:10.11 (sin puertos publicados)
+
+certbot: no corre siempre. Lo dispara un temporizador del host, que después recarga nginx.
 ```
 
-Distribución de archivos en el VPS:
+Distribución en el VPS:
 
 ```
 /srv/pos/
-  releases/<sha>/            # una carpeta por versión desplegada (se conservan 3)
-    backend/                 # código del backend (.env → ../../shared/backend.env)
-    frontend/dist/           # bundle generado en la CI
-    requirements.txt         # exportado del poetry.lock en la CI
-    REVISION                 # commit desplegado
-  venvs/<hash-del-lock>/     # entorno de Python, se reutiliza mientras el lock no cambie
-  current -> releases/<sha>  # enlace a la versión activa
-  shared/
-    backend.env              # secretos de producción (solo en el VPS, permisos 600)
-    avatars/                 # AVATARS_DIR, sobrevive entre versiones
+  compose.yml            # copia de deploy/compose.yml
+  nginx/templates/       # copia de deploy/nginx/templates/
+  mariadb/50-pos.cnf     # copia de deploy/mariadb/50-pos.cnf
+  .env                   # variables de compose: credenciales de MariaDB, POS_DOMAIN, CERTBOT_EMAIL (600)
+  .env.image             # POS_IMAGE_TAG=<sha> de la versión activa (lo escribe deploy.sh)
+  backend.env            # secretos de la app (600)
+  bin/deploy.sh          # copia de deploy/deploy.sh (dueño root)
 ```
 
-`app.py` busca el bundle en `../frontend/dist` relativo a `backend/`. Por eso cada versión replica esa estructura y no hace falta tocar código.
+Volúmenes con nombre (RF-23): `db_data` (datos de MariaDB), `avatars` (`AVATARS_DIR`), `letsencrypt` (certificados y cuenta ACME) y `certbot_webroot` (desafíos HTTP-01).
 
-## Infraestructura `[INFRA]`
+Todos los comandos usan `docker compose --project-directory /srv/pos --env-file .env --env-file .env.image`. Un alias en el runbook lo abrevia como `dc`.
 
-### Servidor base (RF-6, RF-7, RF-9, RF-20, RNF Recursos y Sistema operativo)
-- **SO:** Debian 13 en instalación mínima. Trae Python 3.13 (compatible con `python = ">=3.12,<3.15"`), MariaDB 11.8 y Caddy en los repositorios oficiales, sin repos de terceros.
-- **Swap:** archivo de 1 GB con `vm.swappiness=10`, para absorber picos de memoria (caso límite «Sin memoria») sin que el sistema mate a MariaDB.
-- **Hora (RF-9):** zona del sistema `America/Argentina/Buenos_Aires` y `TZ=America/Argentina/Buenos_Aires` en `pos.service`. El backend usa `datetime.now()` sin zona, así que toma la hora del proceso. MariaDB usa la zona del sistema (`time_zone=SYSTEM`). Ninguna tabla usa `NOW()` como `server_default`, así que con la zona del sistema alcanza.
-- **Firewall (RF-6):** `nftables` solo con los puertos 22, 80 y 443 entrantes. MariaDB con `bind-address=127.0.0.1` y uvicorn con `POS_HOST=127.0.0.1`: aunque el firewall falle, ninguno escucha hacia afuera.
-- **SSH (RF-7):** solo con clave (`PasswordAuthentication no`, `PermitRootLogin no`). Hay dos usuarios: `operador` (administración, con sudo) y `deploy` (solo para GitHub, ver CD).
-- **Usuario de la app:** `pos`, sin login. Es el dueño de `/srv/pos/shared` y el que corre `pos.service`. Los logs de la app quedan en `~pos/.local/share/kiosco-pos/` (ya rotan 7 días).
+## Imagen de la app: `Dockerfile` (RF-9, RF-18)
 
-### MariaDB (RF-6, RF-20, RNF Recursos)
-- Paquete `mariadb-server` del sistema, habilitado en systemd: arranca solo al bootear (RF-20).
-- `deploy/mariadb/50-pos.cnf`: `bind-address=127.0.0.1`, `innodb_buffer_pool_size=128M`, `performance_schema=OFF`, `max_connections=40` (1 worker × 15 del pool + Alembic + margen).
-- Base `comercio-db` y usuario de la app con permisos solo sobre esa base, como en desarrollo. Root sigue para administración local, por socket.
+Se construye en tres etapas:
 
-### Caddy (RF-1, RF-2, RF-3)
-- `deploy/caddy/Caddyfile`: `{$POS_DOMAIN}` hace `reverse_proxy 127.0.0.1:8000`. Caddy obtiene y renueva el certificado de Let's Encrypt solo (RF-1, RF-3) y redirige HTTP a HTTPS por defecto (RF-2).
-- Cabeceras: `Strict-Transport-Security`. Los logs van a journald.
-- `request_body max_size` de 20 MB, alineado con la importación de listas de precios y los avatares.
+1. **`frontend`** (`node:20-alpine`): `npm ci` y `npm run build` con `ARG VITE_COMPANY_NAME`.
+2. **`deps`** (`python:3.12-slim`):
+   - instala Poetry 1.8.5;
+   - `poetry export --only main -o requirements.txt`;
+   - crea un venv en `/opt/venv` y corre `pip install -r requirements.txt`.
+3. **Final** (`python:3.12-slim`):
+   - `apt-get install tzdata` y `ENV TZ=America/Argentina/Buenos_Aires` (RF-9; el backend usa `datetime.now()` sin zona);
+   - usuario `pos` sin privilegios, con HOME escribible: `logging_config.py` escribe en `~/.local/share/kiosco-pos` además de stderr;
+   - copia `/opt/venv`, `backend/` en `/app/backend` y el `dist` de la etapa 1 en `/app/frontend/dist`. `app.py` busca el bundle en `<raíz>/frontend/dist` relativo a su propia ruta, así que no hace falta tocar código;
+   - `WORKDIR /app/backend`, `ENV PATH=/opt/venv/bin:$PATH` y `CMD ["python3", "main.py"]`.
 
-### Servicio de la app (RF-20, RF-21, caso límite «Merge en horario de atención»)
-- `deploy/systemd/pos.service`:
-  - `User=pos`, `WorkingDirectory=/srv/pos/current/backend`, `ExecStart=/srv/pos/current/.venv/bin/python3 main.py`. `.venv` es un enlace al venv del lock correspondiente.
-  - `Requires=mariadb.service` y `After=mariadb.service network-online.target`. MariaDB avisa a systemd cuando está lista (`Type=notify`), así que la app no arranca antes que la base (caso límite «Reinicio del VPS»).
-  - `WantedBy=multi-user.target`: arranca solo al bootear (RF-20).
-  - `Environment=TZ=America/Argentina/Buenos_Aires POS_HOST=127.0.0.1 POS_PORT=8000 POS_WORKERS=1`.
-  - `Restart=no`: la spec deja fuera de alcance la recuperación automática con el VPS encendido. Una caída se levanta a mano (RF-21, runbook).
-  - `KillSignal=SIGTERM` y `TimeoutStopSec=30`: uvicorn termina los pedidos en curso antes de parar. Una venta que ya entró se confirma entera (la venta es atómica) y una que llega durante el corte falla sin persistir nada, así que el cajero puede reintentar.
+`.dockerignore`: `**/node_modules`, `**/.venv`, `**/__pycache__`, `.env*` (salvo `.env.example`), `backend/media`, `backend/tests`, `.git` y `frontend/dist`.
 
-### Disco (RF-22)
-- journald limitado con `deploy/journald/pos.conf` (`SystemMaxUse=200M`).
-- `deploy.sh` conserva las 3 últimas versiones y los venvs que esas versiones usan. Borra el resto.
-- La app ya rota sus logs a 7 días. Después de aprovisionar se corre `apt-get clean`.
+La imagen se construye en la CI, nunca en el VPS (RF-18), y lleva el commit como tag: `pos-app:<sha>`.
 
-### Aprovisionamiento (RNF Documentación)
-- `deploy/provision.sh`: se corre una vez como root en un VPS recién creado. Instala paquetes, crea usuarios y carpetas, copia la configuración de `deploy/`, ajusta la zona horaria, crea el swap y aplica el firewall. Se puede volver a correr sin romper nada.
-- No crea secretos. `backend.env` lo completa el operador a mano siguiendo el runbook (RF-8).
+## `deploy/compose.yml`
 
-## CI/CD `[INFRA]`
+| Servicio | Imagen | Claves |
+|---|---|---|
+| `mariadb` | `mariadb:10.11` (la misma que desarrollo) | Variables `MARIADB_*` desde `.env`, volumen `db_data`, monta `50-pos.cnf` en `/etc/mysql/conf.d`, healthcheck `healthcheck.sh --connect --innodb_initialized`. **Sin `ports`** (RF-6). |
+| `migrate` | `pos-app:${POS_IMAGE_TAG}` | `command: alembic upgrade head`, `env_file: backend.env`, `depends_on: mariadb (service_healthy)`, `restart: "no"`. |
+| `app` | `pos-app:${POS_IMAGE_TAG}` | `env_file: backend.env`, `POS_HOST=0.0.0.0`, `POS_WORKERS=1`, `AVATARS_DIR=/data/avatars` (volumen `avatars`), `stop_grace_period: 30s`, `depends_on: migrate (service_completed_successfully)`. **Sin `ports`** (RF-6). |
+| `nginx` | `nginx:stable-alpine` | `ports: 80:80, 443:443`, plantillas en `/etc/nginx/templates`, volúmenes `letsencrypt` (solo lectura) y `certbot_webroot`, variable `POS_DOMAIN`. |
+| `certbot` | `certbot/certbot` | `profiles: [tools]`, por lo que no arranca con `up`. Volúmenes `letsencrypt` y `certbot_webroot`. |
 
-### Un solo workflow: `.github/workflows/ci.yml`
+- Todos los servicios llevan `TZ=America/Argentina/Buenos_Aires` (RF-9).
+- `mariadb`, `app` y `nginx` llevan `restart: unless-stopped`. Esto cubre el arranque al bootear (RF-20) y la recuperación ante caídas (RF-21). Docker está habilitado en systemd.
+- Al reiniciar el VPS, Docker levanta los contenedores sin respetar `depends_on`. Si la app arranca antes de que MariaDB esté lista, falla al conectarse, sale, y `unless-stopped` la reintenta hasta que conecta (caso límite «Reinicio del VPS»).
+- En `backend.env`, `DATABASE_URL` apunta a `mariadb:3306` (el nombre del servicio en la red interna).
+- `SIGTERM` y `stop_grace_period: 30s` hacen que uvicorn termine los pedidos en curso antes de parar. Una venta ya recibida se confirma entera (la venta es atómica). Una que llega durante el corte falla sin persistir nada, así que el cajero puede reintentar.
+
+## nginx: `deploy/nginx/templates/` (RF-1, RF-2)
+
+nginx renderiza las plantillas `*.template` con `envsubst` al arrancar.
+
+- **`00-http.conf.template`** (puerto 80):
+  - `location /.well-known/acme-challenge/` sirve desde `/var/www/certbot`;
+  - todo lo demás devuelve `return 301 https://$host$request_uri` (RF-2).
+- **`10-https.conf.template`** (puerto 443, `http2`):
+  - certificado en `/etc/letsencrypt/live/${POS_DOMAIN}/`;
+  - TLS 1.2 y 1.3 según la configuración «intermediate» de Mozilla;
+  - `Strict-Transport-Security`;
+  - `client_max_body_size 20m`, para la importación de listas de precios y los avatares (el límite por defecto de nginx es 1 MB);
+  - `proxy_set_header` de `Host`, `X-Forwarded-For` y `X-Forwarded-Proto`.
+- **Arranque sin la app** (caso límite «Servidor web sin app»): `resolver 127.0.0.11 valid=10s` y `set $upstream http://app:8000; proxy_pass $upstream;`. nginx resuelve el nombre en cada pedido, no al arrancar, así que levanta aunque la app todavía no exista. Mientras tanto devuelve 502.
+- **Primer certificado** (caso límite «Primer certificado»): la plantilla HTTPS se guarda como `10-https.conf.template.disabled` hasta que existe el certificado. `init-cert.sh` la activa.
+
+## Certificados (RF-1, RF-3)
+
+**`deploy/init-cert.sh`** se corre una sola vez y se puede volver a correr sin romper nada:
+1. Si ya existe `live/${POS_DOMAIN}/fullchain.pem`, sale.
+2. Levanta solo `nginx`, con la configuración HTTP.
+3. Corre `docker compose run --rm certbot certonly --webroot -w /var/www/certbot -d $POS_DOMAIN --email $CERTBOT_EMAIL --agree-tos --no-eff-email`. Acepta `--staging` para probar sin gastar el cupo de Let's Encrypt.
+4. Renombra la plantilla HTTPS a `.template` y recrea nginx.
+
+**Renovación:**
+- `deploy/systemd/pos-certbot-renew.service` corre `docker compose run --rm certbot renew --quiet` y después `docker compose exec nginx nginx -s reload`.
+- `pos-certbot-renew.timer` lo dispara dos veces por día con `RandomizedDelaySec=1h` y `Persistent=true` (RF-3).
+- Let's Encrypt renueva cuando faltan menos de 30 días para el vencimiento. Si la renovación falla varias veces, `CERTBOT_EMAIL` recibe el aviso: es la única alerta que tiene el sistema.
+
+## Servidor: `deploy/provision.sh` (RF-6, RF-7, RF-9, RF-19, RF-20, RF-22)
+
+Se corre una vez como root en un Debian o Ubuntu recién instalado. Se puede volver a correr sin romper nada y aborta ante cualquier error (`set -euo pipefail`).
+
+**Parte 1: base**
+- Instala Docker Engine y el plugin de compose desde el repositorio oficial de Docker, más `nftables` y `curl`. Habilita `docker.service`, que arranca al bootear (RF-20).
+- Copia `deploy/docker/daemon.json` a `/etc/docker/`: `log-driver: json-file`, `max-size: 10m`, `max-file: 3` (RF-22).
+- Pone la zona horaria del host en `America/Argentina/Buenos_Aires` (RF-9; la usan los temporizadores y los logs del host).
+- Crea un swap de 1 GB con `vm.swappiness=10`.
+- Crea los usuarios `operador` (con sudo) y `deploy` (**fuera del grupo `docker`**, que equivale a root).
+- Crea `/srv/pos` con sus subcarpetas, copia la configuración e instala `deploy.sh` en `/srv/pos/bin/`, con dueño root y permisos 755.
+
+**Parte 2: seguridad y servicios**
+- **Firewall (RF-6):** nftables en una tabla propia `inet pos_filter`, **sin `flush ruleset`** para no borrar las reglas que crea Docker. Solo deja entrar a 22, 80 y 443, conexiones establecidas y loopback. Aunque el firewall falle, ni MariaDB ni la app publican puertos.
+- **SSH (RF-7):** `PasswordAuthentication no`, `PermitRootLogin no` y `AllowUsers operador deploy`.
+- **sudoers (RF-19):** `deploy ALL=(root) NOPASSWD: /srv/pos/bin/deploy.sh`, sin ningún otro permiso.
+- Instala y habilita `pos-certbot-renew.timer`.
+- Corre `apt-get clean`.
+
+Los secretos no los crea el script. `.env` y `backend.env` los completa el operador a mano siguiendo el runbook (RF-8).
+
+## CI/CD: `.github/workflows/ci.yml`
+
 Se dispara con `push` a cualquier rama y con `pull_request`.
 
 **Job `backend` (RF-10):**
-- `services: mariadb:11.8`, la misma versión que producción, con base y usuario de prueba.
-- `actions/setup-python` con Python 3.13 (igual que Debian 13) y Poetry 1.8.5 fijado.
-- `poetry install` y `poetry run alembic upgrade head` contra la MariaDB del servicio. Esto prueba las migraciones en una base real antes de que lleguen a producción (caso límite «CI en verde pero fallo en el VPS»).
-- `poetry run pytest` con `POS_TEST_DB_URL` y `DATABASE_URL` apuntando al servicio. Hoy no hay tests con la marca `integration`. La CI queda preparada para que los futuros corran sin cambios.
+- `services: mariadb:10.11`, la misma versión que desarrollo y producción, con base y usuario de prueba.
+- Python 3.12 con `actions/setup-python` y Poetry 1.8.5.
+- `poetry install` y `poetry run alembic upgrade head` contra el servicio: prueba las migraciones en una base real antes de que lleguen a producción (caso límite «CI en verde pero fallo en el VPS»).
+- `poetry run pytest` con `POS_TEST_DB_URL` y `DATABASE_URL`. Hoy no hay tests con la marca `integration`. La CI queda preparada para cuando existan.
 
-**Job `frontend` (RF-10, RF-18):**
-- Node 20, `npm ci`, `npm run typecheck`, `npm test` y `npm run build`.
-- `VITE_COMPANY_NAME` sale de una variable del repositorio en GitHub, porque se resuelve al compilar.
-- Sube `frontend/dist` como artefacto. Es el mismo bundle que se despliega: no se compila en el VPS (RF-18).
+**Job `frontend` (RF-10):** Node 20, `npm ci`, `npm run typecheck`, `npm test` y `npm run build`.
 
-**Job `deploy` (RF-13 a RF-19):**
+**Job `deploy` (RF-13, RF-16, RF-17, RF-18, RF-19):**
 - `needs: [backend, frontend]` e `if: github.event_name == 'push' && github.ref == 'refs/heads/main'`. Un merge a `main` es un push, así que se despliega solo cuando los dos jobs están en verde (RF-13).
-- `environment: production`, con la URL del dominio. GitHub muestra en «Deployments» qué commit está desplegado y su estado (RF-16).
-- `concurrency: { group: deploy-production, cancel-in-progress: false }`. Un segundo merge espera a que termine el primero y no lo cancela (RF-17). En el VPS, `deploy.sh` también toma un `flock`.
+- `environment: production` con `url: https://${{ vars.POS_DOMAIN }}`. GitHub registra en «Deployments» qué commit quedó desplegado (RF-16).
+- `concurrency: { group: deploy-production, cancel-in-progress: false }`. Un segundo merge espera al primero sin cancelarlo (RF-17).
 - Pasos:
-  1. Descarga el artefacto `dist`.
-  2. Genera `requirements.txt` con `poetry export --only main`.
-  3. Arma un tarball con `backend/` (sin tests), `frontend/dist/`, `requirements.txt` y `REVISION`.
-  4. Lo sube por `scp` al usuario `deploy` y ejecuta `deploy.sh <sha>` por SSH.
-  5. Termina con `curl` al dominio (RF-16).
+  1. `docker build --build-arg VITE_COMPANY_NAME=${{ vars.VITE_COMPANY_NAME }} -t pos-app:${{ github.sha }} .` (RF-18).
+  2. Configura SSH con `VPS_SSH_KEY` (archivo temporal con permisos 600, que nunca se imprime) y `VPS_KNOWN_HOSTS`.
+  3. `docker save pos-app:<sha> | gzip | ssh deploy@$VPS_HOST sudo /srv/pos/bin/deploy.sh deploy <sha>`: la imagen viaja por stdin, sin registry.
+  4. `curl -fsS https://<dominio>/` y `curl -fsS https://<dominio>/api/auth/device`: prueban de punta a punta nginx, TLS y la app (RF-1, RF-16).
 - Si cualquier paso falla, el job queda en rojo y el despliegue figura como fallido en GitHub (RF-15).
 
-### Protección de `main` (RF-11, RF-12)
-Un ruleset de GitHub sobre `main`, configurado a mano o con `gh api` y documentado en el runbook:
-- Exige PR y que los checks `backend` y `frontend` estén en verde.
-- 0 aprobaciones requeridas (hay un único desarrollador).
-- Bloquea los push directos y los force push, sin excepción para administradores. Si no, el dueño podría pushear directo a `main` (caso límite «Push directo a `main`»).
+## `deploy/deploy.sh` (RF-14, RF-15, RF-16, RF-17, RF-22)
 
-### Secretos (RF-19)
-- Secretos del entorno `production`: `VPS_HOST`, `VPS_SSH_KEY` (clave privada del usuario `deploy`, generada solo para esto) y `VPS_KNOWN_HOSTS` (huella del servidor, para no aceptar un host falso).
+**`deploy <sha>`:**
+1. `flock -n /srv/pos/deploy.lock`, o espera hasta 10 minutos (RF-17).
+2. `gunzip | docker load` desde stdin. Verifica que exista `pos-app:<sha>`.
+3. Guarda el tag activo de `.env.image` como `PREV`.
+4. `docker compose stop app`. Acá empieza el corte, aceptado por la spec.
+5. Corre `POS_IMAGE_TAG=<sha> docker compose run --rm migrate` (RF-14). Si falla, vuelve a levantar `app` con `PREV` y sale con código 1 (RF-15). La versión anterior solo arranca si la migración no llegó a aplicarse; si no, el runbook explica la recuperación (caso límite «Migración fallida»).
+6. Escribe `POS_IMAGE_TAG=<sha>` en `.env.image` y corre `docker compose up -d app`.
+7. Chequeo de salud: hasta 30 segundos esperando que `docker compose exec -T app python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/auth/device')"` responda. `GET /api/auth/device` responde 200 sin sesión y ya está en el contrato, así que no hace falta un endpoint nuevo. Si no responde, sale con código 1 (RF-16, RF-15).
+8. Borra las imágenes `pos-app` salvo las 3 más nuevas (incluida la activa) y corre `docker image prune -f` (RF-22).
+
+**`rollback <sha> [--downgrade <revisión>]`** (RF-15):
+- Si se pasa `--downgrade`, primero corre `alembic downgrade <revisión>` con la imagen **activa**, que es la que tiene esos scripts.
+- Después escribe `<sha>` en `.env.image`, hace `up -d app` y corre el chequeo de salud.
+- `--help` advierte que el downgrade puede borrar datos y que no hay respaldos.
+
+**`status`:** muestra el tag activo, las imágenes disponibles y `docker compose ps`.
+
+## Protección de `main` (RF-11, RF-12)
+
+Un ruleset de GitHub sobre `main`, configurado a mano y documentado en el runbook:
+- exige PR con los checks `backend` y `frontend` en verde;
+- 0 aprobaciones (hay un único desarrollador);
+- bloquea push directo y force push;
+- **sin bypass para administradores**.
+
+## Secretos (RF-19)
+
+- Secretos del entorno `production`: `VPS_HOST`, `VPS_SSH_KEY` (clave nueva, solo para el usuario `deploy`) y `VPS_KNOWN_HOSTS` (huella del servidor).
 - Variables (no secretas): `POS_DOMAIN` y `VITE_COMPANY_NAME`.
 - El entorno `production` solo acepta despliegues desde `main`. Los PR de forks no reciben secretos.
-- Los secretos de la app (`SECRET_KEY`, `GOOGLE_*`, `DATABASE_URL`) **no pasan por GitHub**: viven solo en `/srv/pos/shared/backend.env`.
-- El usuario `deploy` solo puede escribir en `/srv/pos/releases` y `/srv/pos/venvs`, y ejecutar con sudo `deploy.sh`. No tiene shell de administración ni otros permisos de sudo.
-
-### `deploy/deploy.sh <sha>` (RF-14, RF-15, RF-16, RF-17, RF-22)
-Corre en el VPS:
-1. `flock` sobre `/srv/pos/deploy.lock` (RF-17).
-2. Descomprime en `releases/<sha>/` y enlaza `backend/.env` a `shared/backend.env`.
-3. Venv: si no existe `venvs/<sha256 de requirements.txt>`, lo crea con `python3 -m venv` y `pip install -r requirements.txt`. Las ruedas precompiladas de bcrypt y cryptography evitan compilar en el VPS.
-4. `systemctl stop pos`. Acá empieza el corte, aceptado por la spec.
-5. `alembic upgrade head` con el código nuevo (RF-14). Si falla, se vuelve a levantar la versión anterior y el script sale con error. La versión anterior solo arranca si la migración no llegó a aplicarse: el backend verifica el esquema al iniciar. Si quedó a mitad de camino, el runbook explica la recuperación manual (caso límite «Migración fallida»).
-6. Cambia `current` para que apunte a `releases/<sha>` y hace `systemctl start pos`.
-7. Hasta 30 segundos esperando que `GET http://127.0.0.1:8000/api/auth/device` responda 200 (no requiere sesión). Si no responde, sale con error y el job queda en rojo (RF-15).
-8. Borra las versiones y los venvs viejos (RF-22).
-
-El job verifica además `https://<dominio>/` y `https://<dominio>/api/auth/device` desde GitHub. Así se prueban Caddy, TLS y la app de punta a punta (RF-16, RF-1).
-
-### Vuelta atrás manual (RF-15)
-Va en el runbook: `deploy.sh rollback <sha-anterior>`.
-- Si la versión mala no traía migraciones, alcanza con apuntar `current` a la versión anterior y reiniciar.
-- Si traía migraciones, primero hay que correr `alembic downgrade <revisión anterior>` con el código de la versión mala, que es la que tiene esos scripts.
-- La spec no incluye respaldos: un downgrade que borra columnas o tablas pierde esos datos. El runbook lo advierte.
+- Los secretos de la app y de MariaDB **no pasan por GitHub**: viven solo en `/srv/pos/.env` y `/srv/pos/backend.env`.
+- El usuario `deploy` no está en el grupo `docker` y solo puede ejecutar `deploy.sh` con sudo.
 
 ## Backend `[BE]`
 
-Por capa:
-- **Dominio y aplicación:** sin cambios.
-- **Infraestructura:** sin cambios de código. `load_auth_config` ya obliga a que `PUBLIC_BASE_URL` sea https fuera de localhost, `COOKIE_SECURE` vale `true` por defecto y `google_redirect_uri` se arma desde la URL pública. RF-5 se cumple con la configuración de producción y hoy no tiene test.
-- **Migración:** ninguna.
-- **`API-CONTRACT.md` y `SCHEMA-DB.md`:** sin cambios. El chequeo de salud usa `GET /api/auth/device`, que ya está en el contrato.
+- **Dominio, aplicación e infraestructura:** sin cambios de código. `load_auth_config` (`backend/infrastructure/web/security.py`) ya obliga a que `PUBLIC_BASE_URL` sea https fuera de localhost, `COOKIE_SECURE` vale `true` por defecto y `google_redirect_uri` se arma desde la URL pública. RF-5 se cumple con la configuración de producción.
+- **Migración, `API-CONTRACT.md` y `SCHEMA-DB.md`:** sin cambios.
 - **Test nuevo (RF-5):** `tests/unit/infrastructure/test_auth_config.py`. Comprueba que:
   - con `COOKIE_SECURE` sin definir, `cookie_secure` es `True`;
   - con una `PUBLIC_BASE_URL` `http://` que no sea localhost, `load_auth_config` falla;
   - `google_redirect_uri` es `https://<dominio>/api/auth/google/callback`;
-  - las cookies de equipo y de sesión salen con `Secure` y `HttpOnly`.
+  - `set_device_cookie` y `set_session_cookie` emiten `Secure` y `HttpOnly`.
 
 ## Frontend `[FE]`
 
-- **Features (components, hooks, services, types, lib):** sin cambios. `shared/lib/httpClient.ts` ya usa la ruta relativa `/api`, así que en producción consume la API desde el mismo origen (RF-4).
-- **Endpoints que consume:** los mismos de siempre, sin tipos nuevos.
-- **Estado y atajos de teclado:** sin cambios.
-- **Build:** `VITE_COMPANY_NAME` pasa a ser una variable de GitHub para el build de la CI.
+- **Features, endpoints, estado y atajos:** sin cambios. `shared/lib/httpClient.ts` ya usa la ruta relativa `/api`, así que en producción consume la API desde el mismo origen (RF-4).
+- **Build:** `VITE_COMPANY_NAME` llega como build arg de la imagen, tomado de una variable de GitHub.
 - **Verificación (RF-4):** recorrido manual en el dominio. Autorizar un equipo con Google, entrar con PIN, vender, cerrar caja y recargar la página.
 
 ## Documentación
 
-- `deploy/README.md` (runbook en español):
-  1. Contratar el VPS y apuntar el DNS.
-  2. Correr `provision.sh`.
-  3. Completar `backend.env` con secretos nuevos (RF-8).
-  4. Registrar el callback en Google Cloud.
-  5. Configurar GitHub (secretos, entorno, ruleset).
-  6. Primer despliegue.
-  7. Cambiar el PIN de `Administrador` (RF-8).
-  8. Vuelta atrás (RF-15).
-  9. Rearranque ante caídas (RF-21).
-  10. Chequeos de disco y memoria.
-- `docs/README.md`: agregar `deploy/` al mapa de la documentación y actualizar el estado de la spec.
-- `README.md` de la raíz: una línea que remita a `deploy/README.md` para producción.
+**`deploy/README.md` (runbook en español):**
+1. VPS, dominio y DNS.
+2. `provision.sh`.
+3. `.env` y `backend.env` con secretos nuevos (RF-8).
+4. Callback en Google Cloud.
+5. `init-cert.sh`.
+6. Configuración de GitHub.
+7. Primer despliegue.
+8. Cambio del PIN de `Administrador` (RF-8).
+9. Vuelta atrás (RF-15).
+10. Recuperación si un contenedor no vuelve solo (RF-21).
+11. Chequeo de certificados (RF-3).
+12. Disco, memoria e imágenes (`df -h`, `free -h`, `docker system df`) (RF-22).
+
+**Otros:**
+- `docs/README.md`: agregar `deploy/` al mapa y `[INFRA]` a los prompts por fase.
+- `README.md` de la raíz: una línea que remita a `deploy/README.md`.
 
 ## Decisiones técnicas
 
 | Decisión | Alternativa descartada | Por qué |
 |---|---|---|
-| Debian 13 mínimo | Ubuntu 24.04 | Debian consume menos RAM en reposo (sin snapd) y la spec pide una distro liviana. Debian 12 queda descartado: trae Python 3.11 y el backend exige 3.12 o más. |
-| MariaDB como paquete del sistema | MariaDB en Docker, como en desarrollo | Ahorra el daemon de Docker (~80–100 MB) en un VPS de 1 GB, y systemd la arranca al bootear. Para no perder paridad, la CI prueba contra la misma versión que producción (11.8). |
-| Caddy | nginx + certbot | Una sola pieza que obtiene y renueva el certificado y redirige a HTTPS sin configuración extra (RF-1 a RF-3). Viene en los repositorios de Debian. |
-| Un solo workflow con job `deploy` condicionado a `main` | Workflow de despliegue aparte disparado por `workflow_run` | El job reutiliza el artefacto del build en el mismo run (RF-18) y el `needs` garantiza la CI en verde. `workflow_run` complica pasar artefactos y leer el estado. |
-| Despliegue con tarball por SSH y versiones en carpetas | `git pull` y build en el VPS | No compila en el VPS (RF-18, RAM). Las carpetas por versión hacen trivial la vuelta atrás (RF-15). El VPS no necesita credenciales del repo. |
-| `requirements.txt` exportado en la CI y venv con pip en el VPS | Poetry instalado en el VPS | Menos memoria y menos piezas en producción. El lock sigue siendo la fuente de verdad. No agrega dependencias al proyecto: `poetry export` viene con Poetry 1.8. |
-| Parar, migrar y arrancar | Migrar con la versión vieja todavía en marcha | El backend verifica el esquema solo al arrancar: migrar en caliente dejaría la versión vieja corriendo contra un esquema nuevo. La spec acepta un corte breve. |
-| Chequeo de salud con `GET /api/auth/device` | Endpoint `/api/health` nuevo | Ya existe en el contrato y responde 200 sin sesión. Un endpoint nuevo cambiaría `API-CONTRACT.md` sin necesidad. |
-| `Restart=no` en `pos.service` | `Restart=on-failure` | La spec deja fuera de alcance la recuperación automática con el VPS encendido (RF-21). Cambiarlo es una línea, pero primero hay que cambiar la spec. |
-| Secretos de la app solo en el VPS | Guardarlos en GitHub y escribir `.env` en cada despliegue | Menos superficie de filtración (caso límite «Secreto filtrado»). El acceso de GitHub queda limitado a desplegar (RF-19). |
+| Docker Compose como único orquestador | systemd por servicio, Swarm o Kubernetes | Un solo VPS y un solo operador. Compose ya se usa en desarrollo, y `restart: unless-stopped` cubre el arranque al bootear y la recuperación ante caídas (RF-20, RF-21). |
+| Todo en contenedores | Instalar en el sistema | Decisión del operador. Da la misma base que desarrollo, Python fijo en la imagen (la distro del VPS no importa) y vuelta atrás por tag. Cuesta unos 100 MB de RAM por el daemon de Docker. |
+| nginx + certbot | Caddy | Decisión del operador. Es el estándar de la industria. El costo es resolver aparte el primer certificado y la recarga después de renovar. |
+| MariaDB 10.11 | 11.8 | La misma versión que `docker-compose.yml` de desarrollo y que la CI. |
+| Imagen enviada por SSH (`docker save`) | Registry (GHCR) | No requiere token de lectura en el VPS ni depende de si el repo es privado y de su cupo. RF-19 queda más simple. Cada despliegue transfiere ~100 MB comprimidos, irrelevante frente a 1 TB. |
+| Dockerfile autocontenido en varias etapas | Copiar el `dist` del artefacto de la CI | `docker build .` funciona igual en cualquier lado. Cuesta alrededor de un minuto más de CI. |
+| Temporizador del host para renovar | Contenedor de certbot en bucle más una recarga periódica de nginx | No deja un proceso Python residente (~50 MB) y recarga solo después de renovar. |
+| Plantillas de nginx con `envsubst` y `resolver` | Configuración fija con `upstream app` | El dominio sale de `.env` sin editar archivos, y nginx arranca aunque la app no exista. |
+| Parar, migrar y arrancar en `deploy.sh` | `docker compose up -d` con `depends_on` | Con `up -d`, la versión vieja seguiría atendiendo mientras se migra, contra un esquema nuevo. |
+| Repositorio oficial de Docker | Paquetes `docker.io` de la distro | Versión al día de compose v2 en cualquier distro. |
+| `deploy` fuera del grupo `docker` y solo `deploy.sh` por sudo | `deploy` dentro del grupo `docker` | El grupo `docker` equivale a root. Así el acceso de GitHub queda limitado a desplegar (RF-19). |
+| nftables en una tabla propia | `flush ruleset` o ufw | `flush ruleset` borra las reglas de Docker y rompe la red de los contenedores. Además, ni la base ni la app publican puertos, así que no dependen del firewall. |
 
-## Riesgos y conflictos
+## Riesgos y dudas
 
-- **Desarrollo con MariaDB 10.11 y producción con 11.8.** La CI prueba contra 11.8, así que una incompatibilidad se detecta antes de desplegar. Alinear `docker-compose.yml` a 11.8 queda fuera de esta spec y conviene proponerlo como cambio aparte.
-- **Venta duplicada.** Puede pasar si la venta se confirma pero la respuesta se pierde durante el corte. El cierre ordenado de uvicorn lo hace muy improbable, pero la API no tiene clave de idempotencia. El riesgo residual queda aceptado por la spec («Merge en horario de atención»).
-- **No hay conflictos con las constituciones.** Raíz §7: la verificación conjunta corre en la CI. Backend §8: RF-5 tiene su test. Frontend §10: no se agregan tests de frontend y `npm test` corre la suite existente.
-- **Dependencias:** no se agregan al proyecto. En el servidor se instalan paquetes del sistema (MariaDB, Caddy, nftables, python3-venv) y en la CI se usan acciones oficiales de GitHub (`checkout`, `setup-python`, `setup-node`, `upload-artifact`, `download-artifact`). [NECESITA ACLARACIÓN] Confirmá que esto no cuenta como «dependencia nueva» para la regla de aprobación.
-- [NECESITA ACLARACIÓN] Confirmá que DonWeb ofrece Debian 13. Si no, se usa Ubuntu 24.04 mínimo (Python 3.12 y MariaDB 10.11): el plan no cambia, salvo la versión de MariaDB en la CI.
+- **Memoria.** Estimación: sistema 150 + Docker 100 + MariaDB 220 + app 120 + nginx 10 ≈ 600 MB. Entra en 1 GB con el swap y MariaDB ajustada, pero un `docker load` durante la venta suma presión. Se acepta el riesgo por el corte breve de cada despliegue.
+- **Venta duplicada.** La API no tiene clave de idempotencia. Una venta confirmada justo durante el corte podría duplicarse al reintentar. Es un riesgo residual, aceptado en la spec.
+- **Vuelta atrás con migraciones.** Un downgrade puede borrar datos y no hay respaldos. El runbook lo advierte.
+- **Sin conflictos con las constituciones.** Raíz §7: la verificación conjunta corre en la CI. Backend §8: RF-5 tiene su test. Frontend §10: no se agregan tests de frontend.
+- [NECESITA ACLARACIÓN] Confirmar que las imágenes base (`python`, `node`, `mariadb`, `nginx`, `certbot`), el repositorio oficial de Docker y las acciones oficiales de GitHub no cuentan como «dependencias nuevas» para la regla de aprobación.
+- [NECESITA ACLARACIÓN] Email para Let's Encrypt (`CERTBOT_EMAIL`): recibe los avisos de vencimiento.
 
 ## Cobertura de RF
 
 | RF | Entorno | Dónde se cubre | Verificación |
 |---|---|---|---|
-| RF-1 | INFRA | Caddy (TLS automático) | `curl -I https://<dominio>` con certificado válido |
-| RF-2 | INFRA | Caddy (redirección por defecto) | `curl -I http://<dominio>` → 308 a https |
-| RF-3 | INFRA | Caddy (renovación automática) | Revisar en los logs de Caddy la gestión del certificado |
+| RF-1 | INFRA | nginx (HTTPS) + `init-cert.sh` | `curl -I https://<dominio>` con certificado válido |
+| RF-2 | INFRA | Plantilla HTTP de nginx (301) | `curl -I http://<dominio>` → 301 a https |
+| RF-3 | INFRA | Temporizador `pos-certbot-renew` | `certbot renew --dry-run` en verde y temporizador activo |
 | RF-4 | FE | FastAPI sirve `dist/` y `httpClient` usa `/api` | Recorrido manual en el dominio |
-| RF-5 | BE | `load_auth_config` + `backend.env` de producción | `test_auth_config.py` + cookies `Secure` en el navegador |
-| RF-6 | INFRA | nftables, `bind-address`, `POS_HOST` | Escaneo de puertos desde afuera: solo 22, 80 y 443 |
-| RF-7 | INFRA | `sshd_config` solo con clave, sin root | Entrar con contraseña o como root es rechazado |
-| RF-8 | INFRA | Runbook: secretos nuevos y cambio de PIN | Login con `1234` rechazado y `SECRET_KEY` distinta de la de desarrollo |
-| RF-9 | INFRA | Zona del sistema + `TZ` en `pos.service` | Una venta de prueba muestra la hora de Argentina |
-| RF-10 | INFRA | Jobs `backend` y `frontend` | Push a una rama → checks visibles en GitHub |
-| RF-11 | INFRA | Ruleset con checks obligatorios | PR con un test roto: rojo y sin botón de merge |
+| RF-5 | BE | `load_auth_config` + `backend.env` | `test_auth_config.py` + cookies `Secure` en el navegador |
+| RF-6 | INFRA | Sin `ports` en `mariadb` ni `app`, nftables | `nmap <dominio>`: solo 22, 80 y 443 |
+| RF-7 | INFRA | `sshd` solo con clave, sin root | Contraseña y root rechazados |
+| RF-8 | INFRA | Runbook: secretos nuevos y cambio de PIN | PIN `1234` rechazado, `SECRET_KEY` distinta de la de desarrollo |
+| RF-9 | INFRA | `tzdata` + `TZ` en la imagen, en compose y en el host | Una venta de prueba muestra la hora de Argentina |
+| RF-10 | INFRA | Jobs `backend` y `frontend` | Push a una rama: checks visibles |
+| RF-11 | INFRA | Ruleset con checks obligatorios | PR con un test roto queda en rojo y sin merge |
 | RF-12 | INFRA | Ruleset: PR obligatorio, sin push directo | `git push origin main` rechazado |
 | RF-13 | INFRA | Job `deploy` con `needs` + `if` en `main` | Merge → despliegue sin intervención |
-| RF-14 | INFRA | `deploy.sh`, paso 5 | Merge con una migración → la base queda en el head nuevo |
+| RF-14 | INFRA | `deploy.sh`, paso 5 (`migrate`) | Merge con una migración → base en el head nuevo |
 | RF-15 | INFRA | Job en rojo + `deploy.sh rollback` + runbook | Despliegue roto a propósito → rojo → vuelta atrás manual |
-| RF-16 | INFRA | Chequeo de salud + entorno `production` | GitHub «Deployments» muestra el commit y el dominio responde |
-| RF-17 | INFRA | `concurrency` + `flock` | Dos merges seguidos → el segundo espera |
-| RF-18 | INFRA | Artefacto `dist` del job `frontend` | El VPS no tiene Node instalado |
-| RF-19 | INFRA | Secretos del entorno + usuario `deploy` restringido | Revisar secretos y sudoers; el repo no tiene secretos |
-| RF-20 | INFRA | `WantedBy`, `Requires` y `After` en systemd | `reboot` → la app responde sola |
-| RF-21 | INFRA | `Restart=no` + runbook de rearranque | Matar el proceso → se levanta siguiendo el runbook |
-| RF-22 | INFRA | journald, limpieza de versiones, rotación de logs | Después de 4 despliegues quedan 3 versiones |
+| RF-16 | INFRA | Chequeo de salud + entorno `production` | «Deployments» muestra el commit y el dominio responde |
+| RF-17 | INFRA | `concurrency` + `flock` | Dos merges seguidos: el segundo espera |
+| RF-18 | INFRA | `docker build` en la CI, `docker load` en el VPS | El VPS no tiene Node ni compila nada |
+| RF-19 | INFRA | Secretos del entorno + `deploy` restringido | Revisar secretos y sudoers; el repo no tiene secretos |
+| RF-20 | INFRA | `docker.service` habilitado + `restart: unless-stopped` | `reboot` → la app responde sola |
+| RF-21 | INFRA | `restart: unless-stopped` + runbook | `docker kill` de la app → vuelve sola |
+| RF-22 | INFRA | `daemon.json`, limpieza de imágenes y rotación de logs | Después de 4 despliegues quedan 3 imágenes `pos-app` |
+| RF-23 | INFRA | Volúmenes `db_data`, `avatars`, `letsencrypt` y `certbot_webroot` | `down` y `up -d` → datos, avatares y certificado intactos |

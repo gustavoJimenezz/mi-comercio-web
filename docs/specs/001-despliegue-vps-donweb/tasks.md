@@ -4,245 +4,292 @@ Spec: [`spec.md`](spec.md) · Plan: [`plan.md`](plan.md)
 
 Cada tarea dura menos de 30 minutos. Están ordenadas por dependencia: una tarea solo usa lo que dejaron hechas las anteriores. Se trabaja una por vez y se para al terminarla.
 
-- **Fase A (T1–T14):** archivos del repositorio. Las hace el agente. El backend va primero (constitución §4).
-- **Fase B (T15–T19):** configuración en DonWeb, en el VPS y en GitHub. Las hace el usuario con la guía del runbook. El agente no tiene acceso al VPS ni a la configuración de GitHub.
-- **Fase C (T20–T25):** primer despliegue y verificación de los RF sobre el servidor.
+| Fase | Tareas | Quién | Qué |
+|---|---|---|---|
+| A — Repositorio | T1–T15 | El agente | Archivos del repositorio. El backend va primero (constitución §4). |
+| B — Configuración | T16–T20 | El usuario, con el runbook | DonWeb, el VPS y GitHub. El agente no tiene acceso al VPS ni a la configuración de GitHub. |
+| C — Verificación | T21–T26 | El usuario, con el agente | Primer despliegue y verificación de los RF sobre el servidor. |
 
 Ningún commit ni `git push` sin pedido explícito. Los pasos que requieren push los dispara el usuario.
 
 ## Antes de empezar
 
-Dudas abiertas que bloquean algunas tareas:
+Estas dudas bloquean algunas tareas:
 
-- [ ] Confirmar que DonWeb ofrece Debian 13. Bloquea **T10**: la versión de MariaDB de la CI depende de esto (11.8 con Debian 13, 10.11 con Ubuntu 24.04).
-- [ ] Confirmar que los paquetes del servidor y las acciones oficiales de GitHub no cuentan como «dependencias nuevas». Bloquea **T5** y **T10**.
-- [ ] Tener el dominio elegido (única duda abierta de la spec). Bloquea **T15**.
+- [ ] Confirmar que las imágenes base (`python`, `node`, `mariadb`, `nginx`, `certbot`), el repositorio oficial de Docker y las acciones oficiales de GitHub no cuentan como «dependencias nuevas». Bloquea **T2**, **T4**, **T5**, **T7** y **T11**.
+- [ ] Definir el email para Let's Encrypt (`CERTBOT_EMAIL`). Bloquea **T18**.
+- [ ] Elegir el dominio (única duda abierta de la spec). Bloquea **T16**.
 
 ## Fase A — Repositorio
 
-- [ ] **T1 [BE]** Crear `backend/tests/unit/infrastructure/test_auth_config.py`. Tiene que comprobar cuatro cosas:
-  - `cookie_secure` vale `True` si `COOKIE_SECURE` no está definida;
-  - `load_auth_config` falla con una `PUBLIC_BASE_URL` `http://` que no sea localhost;
-  - `google_redirect_uri` se arma como `https://<dominio>/api/auth/google/callback`;
-  - las cookies de equipo y de sesión salen con `Secure` y `HttpOnly`.
+- [ ] **T1 [BE]** Crear `backend/tests/unit/infrastructure/test_auth_config.py`. Tiene que comprobar:
+  - que `cookie_secure` vale `True` si `COOKIE_SECURE` no está definida;
+  - que `load_auth_config` falla con una `PUBLIC_BASE_URL` `http://` que no sea localhost;
+  - que `google_redirect_uri` es `https://<dominio>/api/auth/google/callback`;
+  - que `set_device_cookie` y `set_session_cookie` emiten `Secure` y `HttpOnly`.
 
   No toca código de producción.
   - RF: RF-5
   - Hecho cuando: `poetry run pytest` (desde `backend/`) está en verde, incluye los tests nuevos y la cobertura de `domain/` sigue en 100 %.
 
-- [ ] **T2 [INFRA]** Crear `deploy/mariadb/50-pos.cnf` con `bind-address=127.0.0.1`, `innodb_buffer_pool_size=128M`, `performance_schema=OFF` y `max_connections=40`. Crear `deploy/journald/pos.conf` con `SystemMaxUse=200M`.
+- [ ] **T2 [INFRA]** Crear el `Dockerfile` de la raíz y el `.dockerignore`. El Dockerfile tiene tres etapas:
+  - `frontend`: `node:20-alpine`, `npm ci` y `npm run build`, con `ARG VITE_COMPANY_NAME`;
+  - `deps`: `python:3.12-slim`, Poetry 1.8.5, `poetry export --only main` y venv en `/opt/venv`;
+  - final: `python:3.12-slim` con `tzdata`, `TZ=America/Argentina/Buenos_Aires`, usuario `pos` con HOME escribible, `/app/backend` y `/app/frontend/dist`, y `CMD ["python3", "main.py"]`.
+
+  El `.dockerignore` sigue la lista del plan.
+  - RF: RF-9, RF-18
+  - Hecho cuando: `docker build -t pos-app:test .` termina sin errores. Con `docker run --rm pos-app:test`:
+    - `date +%z` imprime `-0300`;
+    - `id -un` imprime `pos`;
+    - `ls /app/frontend/dist/index.html` existe.
+
+    `docker image ls pos-app:test` muestra menos de 400 MB.
+
+- [ ] **T3 [INFRA]** Crear `deploy/mariadb/50-pos.cnf` y `deploy/docker/daemon.json`:
+  - `50-pos.cnf` (sección `[mysqld]`): `innodb_buffer_pool_size=128M`, `performance_schema=OFF` y `max_connections=40`;
+  - `daemon.json`: `log-driver json-file`, `max-size 10m` y `max-file 3`.
   - RF: RF-6, RF-22
-  - Hecho cuando: los dos archivos existen, tienen esos valores, están en la sección correcta (`[mysqld]` y `[Journal]`) y llevan un comentario en español que explica cada valor.
+  - Hecho cuando: `python3 -m json.tool deploy/docker/daemon.json` lo parsea sin errores y el `.cnf` tiene esos valores, cada uno con un comentario en español que lo explica.
 
-- [ ] **T3 [INFRA]** Crear `deploy/caddy/Caddyfile`:
-  - el sitio `{$POS_DOMAIN}` hace `reverse_proxy 127.0.0.1:8000`;
-  - `request_body max_size 20MB`;
-  - cabecera `Strict-Transport-Security`;
-  - logs a stdout, que terminan en journald.
-  - RF: RF-1, RF-2, RF-3
-  - Hecho cuando: `POS_DOMAIN=pos.ejemplo.com caddy validate --config deploy/caddy/Caddyfile --adapter caddyfile` termina sin errores. Si Caddy no está instalado localmente, se valida en T16 y se deja anotado.
+- [ ] **T4 [INFRA]** Crear `deploy/compose.yml` con los servicios `mariadb`, `migrate` y `app`:
+  - volúmenes `db_data` y `avatars`;
+  - healthcheck de MariaDB;
+  - `depends_on` con `service_healthy` y `service_completed_successfully`;
+  - `restart: unless-stopped` en `mariadb` y `app`, y `"no"` en `migrate`;
+  - `TZ` en todos los servicios;
+  - `stop_grace_period: 30s` en la app;
+  - sin `ports` en ninguno de los tres.
 
-- [ ] **T4 [INFRA]** Crear `deploy/systemd/pos.service`:
-  - `User=pos`, `WorkingDirectory=/srv/pos/current/backend` y `ExecStart=/srv/pos/current/.venv/bin/python3 main.py`;
-  - `Requires=mariadb.service`, `After=mariadb.service network-online.target` y `WantedBy=multi-user.target`;
-  - `Environment` con `TZ=America/Argentina/Buenos_Aires`, `POS_HOST=127.0.0.1`, `POS_PORT=8000` y `POS_WORKERS=1`;
-  - `Restart=no`, `KillSignal=SIGTERM` y `TimeoutStopSec=30`.
-  - RF: RF-9, RF-20, RF-21
-  - Hecho cuando: `systemd-analyze verify deploy/systemd/pos.service` no reporta errores de sintaxis. Los avisos por rutas que no existen en esta máquina se ignoran.
+  También crear `deploy/.env.example` y `deploy/backend.env.example`, sin secretos reales.
+  - RF: RF-6, RF-9, RF-14, RF-20, RF-21, RF-23
+  - Hecho cuando: localmente, con los `.example` copiados y la imagen de T2, se cumple todo esto:
+    - `docker compose -f deploy/compose.yml config` es válido;
+    - `up -d` corre `migrate` y termina con código 0;
+    - la app responde a `/api/auth/device` desde `docker compose exec app`;
+    - `docker compose ps` no muestra puertos publicados;
+    - `docker compose kill app` hace que la app vuelva sola.
 
-- [ ] **T5 [INFRA]** Crear `deploy/provision.sh`, parte 1. Se corre como root, se puede volver a correr y aborta ante cualquier error (`set -euo pipefail`). Hace lo siguiente:
-  - instala `mariadb-server`, `caddy`, `nftables`, `python3-venv` y `curl`;
-  - crea los usuarios `pos` (sin login), `deploy` y `operador`;
-  - crea `/srv/pos/{releases,venvs,shared/avatars}` con sus dueños y permisos;
-  - pone la zona horaria `America/Argentina/Buenos_Aires`;
+- [ ] **T5 [INFRA]** Crear `deploy/nginx/templates/00-http.conf.template` y `10-https.conf.template.disabled`, y agregar los servicios `nginx` y `certbot` a `compose.yml`:
+  - plantilla HTTP: desafío ACME y 301 a https;
+  - plantilla HTTPS: TLS «intermediate», HSTS, `client_max_body_size 20m`, cabeceras `X-Forwarded-*`, `resolver 127.0.0.11` y `proxy_pass` con variable;
+  - `nginx` publica los puertos 80 y 443;
+  - `certbot` va en el perfil `tools`;
+  - volúmenes `letsencrypt` y `certbot_webroot`.
+  - RF: RF-1, RF-2, RF-23
+  - Hecho cuando:
+    - `docker compose config` es válido;
+    - `docker compose up -d nginx` arranca con la app apagada;
+    - `curl -I http://localhost` devuelve 301;
+    - con un certificado autofirmado de prueba en el volumen y la plantilla HTTPS activada, `docker compose exec nginx nginx -t` pasa.
+
+- [ ] **T6 [INFRA]** Crear `deploy/init-cert.sh` y `deploy/systemd/pos-certbot-renew.{service,timer}`:
+  - el script se puede volver a correr sin romper nada y acepta `--staging`;
+  - el service corre `certbot renew` y recarga nginx;
+  - el timer corre dos veces por día con `RandomizedDelaySec=1h` y `Persistent=true`.
+  - RF: RF-1, RF-3
+  - Hecho cuando: `bash -n deploy/init-cert.sh` no da errores, `systemd-analyze verify` sobre las dos unidades no reporta errores de sintaxis y el script sale sin hacer nada si el certificado ya existe (probado con un `fullchain.pem` falso en el volumen).
+
+- [ ] **T7 [INFRA]** Crear `deploy/provision.sh`, parte 1. Hace lo siguiente:
+  - instala Docker Engine y el plugin de compose desde el repositorio oficial, más `nftables` y `curl`, y habilita `docker.service`;
+  - copia `daemon.json`;
+  - pone la zona horaria del host;
   - crea un swap de 1 GB con `vm.swappiness=10`;
+  - crea los usuarios `operador` y `deploy` (este último fuera del grupo `docker`);
+  - crea `/srv/pos`, copia la configuración e instala `bin/deploy.sh` con dueño root.
+  - RF: RF-9, RF-20, RF-22
+  - Hecho cuando: `bash -n deploy/provision.sh` no da errores y, leído en el diff, cada paso verifica si ya está hecho antes de hacerlo y el script usa `set -euo pipefail`.
+
+- [ ] **T8 [INFRA]** Completar `deploy/provision.sh`, parte 2:
+  - nftables en la tabla `inet pos_filter`, sin `flush ruleset`, con entrada solo a 22, 80 y 443;
+  - `sshd` con `PasswordAuthentication no`, `PermitRootLogin no` y `AllowUsers operador deploy`;
+  - sudoers: `deploy` solo puede ejecutar `/srv/pos/bin/deploy.sh`;
+  - habilita `pos-certbot-renew.timer`;
   - corre `apt-get clean`.
-  - RF: RF-9, RF-20 (y RNF Recursos)
-  - Hecho cuando: `bash -n deploy/provision.sh` no da errores y, leído en el diff, cada paso verifica si ya está hecho antes de hacerlo (por ejemplo, no recrea el swap si existe).
+  - RF: RF-3, RF-6, RF-7, RF-19
+  - Hecho cuando: `bash -n` no da errores, y extrayendo las reglas y el sudoers a archivos temporales, `nft -c -f` y `visudo -cf` los validan. El script no contiene `flush ruleset`.
 
-- [ ] **T6 [INFRA]** Completar `deploy/provision.sh`, parte 2:
-  - copia y activa la configuración de T2, T3 y T4 (`systemctl enable mariadb caddy pos`);
-  - aplica el firewall con nftables (entrada solo a 22, 80 y 443);
-  - deja `sshd` solo con clave (`PasswordAuthentication no`, `PermitRootLogin no`);
-  - en sudoers, `deploy` solo puede ejecutar `/srv/pos/bin/deploy.sh`;
-  - crea la base `comercio-db` y su usuario si no existen, pidiendo la contraseña por entrada estándar, nunca por argumento.
-  - RF: RF-6, RF-7, RF-19
-  - Hecho cuando: `bash -n deploy/provision.sh` no da errores, el archivo sudoers pasa `visudo -cf` y las reglas de nftables pasan `nft -c -f` (las dos verificaciones con archivos temporales extraídos del script).
+- [ ] **T9 [INFRA]** Crear `deploy/deploy.sh` con el subcomando `deploy <sha>`:
+  - `flock`;
+  - `gunzip | docker load` desde stdin;
+  - guarda el tag anterior (`PREV`);
+  - `stop app`;
+  - `run --rm migrate` con el tag nuevo. Si falla, vuelve a levantar `PREV` y sale con código 1;
+  - escribe `.env.image` y hace `up -d app`;
+  - chequeo de salud con `exec -T app python3`, hasta 30 segundos. Si no responde, sale con código 1.
+  - RF: RF-14, RF-15, RF-16, RF-17
+  - Hecho cuando: localmente, con el compose de T4, `docker save pos-app:test | gzip | deploy/deploy.sh deploy test` deja la app sana con el tag `test` en `.env.image`. Una imagen cuya migración falla a propósito sale con código 1 y la app sigue con el tag anterior. Dos ejecuciones simultáneas no corren en paralelo.
 
-- [ ] **T7 [INFRA]** Crear `deploy/deploy.sh`, parte 1. Recibe `<sha>` y la ruta del tarball, y hace lo siguiente:
-  - `flock` sobre `/srv/pos/deploy.lock`;
-  - descomprime en `releases/<sha>/` y enlaza `backend/.env` a `shared/backend.env`;
-  - si no existe un venv para el hash de `requirements.txt`, lo crea en `venvs/<sha256>/` con `pip install -r`;
-  - enlaza `releases/<sha>/.venv` a ese venv.
-  - RF: RF-17
-  - Hecho cuando: `bash -n deploy/deploy.sh` no da errores y, con `POS_ROOT` en una carpeta temporal y un tarball de prueba, arma la estructura `releases/<sha>/` y el venv. Una segunda corrida con el mismo `requirements.txt` reutiliza el venv sin reinstalar.
+- [ ] **T10 [INFRA]** Agregar a `deploy/deploy.sh`:
+  - limpieza de imágenes `pos-app` al terminar `deploy`, conservando las 3 más nuevas, y `docker image prune -f`;
+  - `rollback <sha> [--downgrade <rev>]`;
+  - `status`;
+  - `--help`, con la advertencia de que el downgrade puede perder datos.
+  - RF: RF-15, RF-22
+  - Hecho cuando: localmente, después de 4 despliegues con tags distintos quedan 3 imágenes `pos-app`. `rollback <tag-anterior>` deja la app sana con ese tag, y `status` muestra el tag activo y las imágenes disponibles.
 
-- [ ] **T8 [INFRA]** Completar `deploy/deploy.sh`, parte 2:
-  - `systemctl stop pos`, `alembic upgrade head` con la versión nueva, cambio del enlace `current` y `systemctl start pos`;
-  - si la migración falla, vuelve a levantar la versión anterior y sale con un código distinto de 0;
-  - espera hasta 30 segundos a que `GET http://127.0.0.1:8000/api/auth/device` responda 200 y, si no responde, sale con error;
-  - escribe `REVISION`;
-  - conserva solo las 3 últimas versiones y los venvs que usan.
-  - RF: RF-14, RF-15, RF-16, RF-22
-  - Hecho cuando: `bash -n` no da errores y, en una carpeta temporal con `systemctl` y `alembic` simulados, cuatro corridas dejan 3 versiones y 1 venv. Una corrida con la migración simulada en falla sale con un código distinto de 0 y deja `current` en la versión anterior.
+- [ ] **T11 [INFRA]** Crear `.github/workflows/ci.yml` con `on: [push, pull_request]` y dos jobs:
+  - **`backend`:** servicio `mariadb:10.11`, Python 3.12, Poetry 1.8.5, `poetry install`, `alembic upgrade head` y `pytest` con `POS_TEST_DB_URL` y `DATABASE_URL`;
+  - **`frontend`:** Node 20, `npm ci`, `npm run typecheck`, `npm test` y `npm run build`.
+  - RF: RF-10
+  - Hecho cuando: el YAML se parsea sin errores (`python3 -c "import yaml,sys; yaml.safe_load(open(sys.argv[1]))" .github/workflows/ci.yml`) y los jobs se llaman exactamente `backend` y `frontend`, los nombres que usa el ruleset de T20. La prueba real en GitHub es T19.
 
-- [ ] **T9 [INFRA]** Agregar a `deploy/deploy.sh` el subcomando `rollback <sha>`. Si se le pasa `--downgrade <revisión>`, primero corre `alembic downgrade` con el código de la versión actual. Después apunta `current` a la versión pedida, reinicia y verifica la salud.
-  - RF: RF-15
-  - Hecho cuando: en la carpeta temporal de T8, `deploy.sh rollback <sha-anterior>` deja `current` en esa versión, y la ayuda (`deploy.sh --help`) advierte que el downgrade puede perder datos.
-
-- [ ] **T10 [INFRA]** Crear `.github/workflows/ci.yml` con `on: [push, pull_request]` y dos jobs:
-  - **`backend`:** servicio `mariadb:11.8`, Python 3.13, Poetry 1.8.5, `poetry install`, `alembic upgrade head` contra el servicio y `poetry run pytest` con `POS_TEST_DB_URL` y `DATABASE_URL`.
-  - **`frontend`:** Node 20, `npm ci`, `npm run typecheck`, `npm test` y `npm run build` con `VITE_COMPANY_NAME` desde `vars`. Sube `frontend/dist` como artefacto.
-  - RF: RF-10, RF-18
-  - Hecho cuando: el YAML se parsea sin errores (`python3 -c "import yaml,sys; yaml.safe_load(open(sys.argv[1]))" .github/workflows/ci.yml`) y los nombres de los jobs son exactamente `backend` y `frontend`, los que usa el ruleset de T19. La prueba real en GitHub es T19.
-
-- [ ] **T11 [INFRA]** Agregar a `ci.yml` el job `deploy`:
+- [ ] **T12 [INFRA]** Agregar a `ci.yml` el job `deploy`:
   - `needs: [backend, frontend]` e `if: github.event_name == 'push' && github.ref == 'refs/heads/main'`;
-  - `environment: production` con `url: https://${{ vars.POS_DOMAIN }}`;
-  - `concurrency: { group: deploy-production, cancel-in-progress: false }`;
+  - `environment: production` con la URL del dominio;
+  - `concurrency` sin cancelar;
   - pasos:
-    1. descarga el artefacto;
-    2. genera `requirements.txt` con `poetry export --only main`;
-    3. arma el tarball con `backend/` (sin `tests/`), `frontend/dist/`, `requirements.txt` y `REVISION`;
-    4. configura SSH con `VPS_SSH_KEY` y `VPS_KNOWN_HOSTS`;
-    5. sube el tarball con `scp` y corre `sudo /srv/pos/bin/deploy.sh <sha>`;
-    6. hace `curl -fsS` a `https://<dominio>/` y a `/api/auth/device`.
+    1. `docker build` con `VITE_COMPANY_NAME`;
+    2. configura SSH con `VPS_SSH_KEY` y `VPS_KNOWN_HOSTS`;
+    3. `docker save | gzip | ssh deploy@VPS sudo /srv/pos/bin/deploy.sh deploy <sha>`;
+    4. `curl -fsS` a `/` y a `/api/auth/device` del dominio.
   - RF: RF-13, RF-16, RF-17, RF-18, RF-19
   - Hecho cuando: el YAML se parsea sin errores, ningún secreto aparece escrito en el archivo (solo `${{ secrets.* }}`) y la clave SSH se escribe en un archivo temporal con permisos 600 sin imprimirse en el log.
 
-- [ ] **T12 [INFRA]** Escribir `deploy/README.md` (runbook), parte 1:
-  1. Contratar el VPS con Debian 13 y crear el registro DNS A del dominio.
-  2. Correr `provision.sh`.
-  3. Completar `shared/backend.env` con secretos **nuevos**: `SECRET_KEY` generada, contraseñas de base nuevas, `PUBLIC_BASE_URL` https y `COOKIE_SECURE=true`.
-  4. Registrar el callback en Google Cloud.
-  5. Configurar el entorno `production`, sus secretos y variables, y el ruleset de `main` en GitHub.
-  6. Hacer el primer despliegue.
-  7. Cambiar el PIN de `Administrador` antes de entregar el sistema.
+- [ ] **T13 [INFRA]** Escribir `deploy/README.md` (runbook), parte 1:
+  1. VPS, dominio y DNS.
+  2. `provision.sh`.
+  3. `.env` y `backend.env` con secretos **nuevos** (`SECRET_KEY` generada, contraseñas nuevas, `PUBLIC_BASE_URL` https, `COOKIE_SECURE=true` y `DATABASE_URL` con el host `mariadb`).
+  4. Callback en Google Cloud.
+  5. `init-cert.sh` (primero con `--staging`).
+  6. Entorno, secretos, variables y ruleset en GitHub.
+  7. Primer despliegue.
+  8. Cambio del PIN de `Administrador`.
   - RF: RF-8, RF-19 (y RNF Documentación)
-  - Hecho cuando: el runbook cubre los 7 pasos con los comandos exactos, sin ningún secreto real, y cada paso dice cómo verificar que salió bien.
+  - Hecho cuando: los 8 pasos tienen sus comandos exactos y su verificación, no hay ningún secreto real y el alias `dc` está definido al principio.
 
-- [ ] **T13 [INFRA]** Escribir `deploy/README.md`, parte 2:
+- [ ] **T14 [INFRA]** Escribir `deploy/README.md`, parte 2:
   - vuelta atrás, con y sin migración, y la advertencia de pérdida de datos;
-  - rearranque manual ante una caída de la app o de la base;
+  - qué hacer si un contenedor no vuelve solo;
   - qué hacer si falla un despliegue en horario de atención;
-  - chequeos de disco y memoria (`df -h`, `free -h`, `journalctl --disk-usage`).
-  - RF: RF-15, RF-21, RF-22
-  - Hecho cuando: cada procedimiento tiene sus comandos y su verificación, y el de vuelta atrás remite a `deploy.sh rollback` de T9.
+  - chequeo de certificados (`certbot certificates`, `systemctl list-timers`);
+  - disco, memoria e imágenes (`df -h`, `free -h`, `docker system df`).
+  - RF: RF-3, RF-15, RF-21, RF-22
+  - Hecho cuando: cada procedimiento tiene sus comandos y su verificación, y la vuelta atrás remite a `deploy.sh rollback` de T10.
 
-- [ ] **T14 [INFRA]** Documentación del repositorio:
-  - en `docs/README.md`, agregar `deploy/` al mapa de la documentación y sumar `[INFRA]` a los prompts por fase;
-  - en `README.md` de la raíz, agregar una línea que remita a `deploy/README.md` para producción.
+- [ ] **T15 [INFRA]** Documentación del repositorio:
+  - en `docs/README.md`, agregar `deploy/` al mapa y `[INFRA]` a los prompts por fase;
+  - en `README.md` de la raíz, una línea que remita a `deploy/README.md` para producción.
   - RF: — (RNF Documentación)
-  - Hecho cuando: los dos enlaces apuntan a archivos que existen y `git diff` solo muestra esos cambios.
+  - Hecho cuando: los enlaces apuntan a archivos que existen y `git diff` solo muestra esos cambios.
 
 ## Fase B — Configuración (usuario)
 
-- [ ] **T15 [INFRA]** Contratar en DonWeb el VPS con Debian 13 y el dominio. Crear el registro A del dominio apuntando a la IP del VPS. Cargar la clave SSH del operador.
+- [ ] **T16 [INFRA]** Contratar el VPS (Debian o Ubuntu) y el dominio en DonWeb. Crear el registro A del dominio apuntando a la IP del VPS y cargar la clave SSH del operador.
   - RF: RF-1 (requisito previo)
   - Hecho cuando: `dig +short <dominio>` devuelve la IP del VPS y `ssh operador@<dominio>` entra con clave.
 
-- [ ] **T16 [INFRA]** Copiar `deploy/` al VPS y correr `provision.sh` como root. Si T3 no pudo validarse, validar acá el `Caddyfile`.
+- [ ] **T17 [INFRA]** Copiar `deploy/` al VPS y correr `provision.sh` como root.
   - RF: RF-6, RF-7, RF-9, RF-20
   - Hecho cuando:
-    - `timedatectl` muestra `America/Argentina/Buenos_Aires`;
-    - `swapon --show` lista 1 GB;
-    - `nft list ruleset` solo deja entrar a 22, 80 y 443;
-    - `ss -tlnp` muestra MariaDB en `127.0.0.1:3306`;
+    - `docker compose version` responde;
+    - `systemctl is-enabled docker` devuelve `enabled`;
+    - `timedatectl` muestra `America/Argentina/Buenos_Aires` y `swapon --show` lista 1 GB;
+    - `nft list table inet pos_filter` existe;
     - `ssh root@<dominio>` y el login con contraseña son rechazados.
 
-- [ ] **T17 [INFRA]** Completar `/srv/pos/shared/backend.env` siguiendo el paso 3 del runbook (permisos 600, dueño `pos`). Registrar `https://<dominio>/api/auth/google/callback` en Google Cloud.
-  - RF: RF-5, RF-8
-  - Hecho cuando: `stat` muestra el archivo en 600 y con dueño `pos`, la `SECRET_KEY` es distinta de la de `backend/.env` de desarrollo, `PUBLIC_BASE_URL` empieza con `https://` y el callback aparece en la consola de Google.
+- [ ] **T18 [INFRA]** Completar `/srv/pos/.env` y `/srv/pos/backend.env` (permisos 600) siguiendo el paso 3 del runbook, y registrar el callback en Google Cloud. Después:
+  - `dc up -d mariadb nginx`;
+  - `init-cert.sh --staging`, y si sale bien, `init-cert.sh` sin `--staging`.
+  - RF: RF-1, RF-5, RF-8, RF-23
+  - Hecho cuando:
+    - `stat` muestra los dos archivos en 600;
+    - la `SECRET_KEY` es distinta de la de desarrollo;
+    - `PUBLIC_BASE_URL` empieza con `https://`;
+    - `curl -I https://<dominio>` muestra un certificado válido de Let's Encrypt (502 es esperable: la app todavía no está desplegada);
+    - el callback aparece en la consola de Google.
 
-- [ ] **T18 [INFRA]** En GitHub:
-  - crear el entorno `production`, limitado a la rama `main`;
+- [ ] **T19 [INFRA]** En GitHub:
+  - crear el entorno `production`, limitado a `main`;
   - cargar los secretos `VPS_HOST`, `VPS_SSH_KEY` (clave nueva, solo para `deploy`) y `VPS_KNOWN_HOSTS` (`ssh-keyscan <dominio>`);
   - cargar las variables `POS_DOMAIN` y `VITE_COMPANY_NAME`;
   - pushear una rama con los cambios de la fase A (push que dispara el usuario).
   - RF: RF-10, RF-19
-  - Hecho cuando: los jobs `backend` y `frontend` corren en esa rama y quedan en verde, el job `deploy` aparece como omitido, y los secretos se ven en la configuración del entorno sin su valor.
+  - Hecho cuando: `backend` y `frontend` quedan en verde en esa rama, `deploy` aparece omitido y los secretos se ven en el entorno sin su valor.
 
-- [ ] **T19 [INFRA]** Crear el ruleset de `main` en GitHub:
-  - exige PR con los checks `backend` y `frontend` en verde;
+- [ ] **T20 [INFRA]** Crear el ruleset de `main`:
+  - PR obligatorio con `backend` y `frontend` en verde;
   - 0 aprobaciones;
   - bloquea push directo y force push;
   - sin bypass para administradores.
   - RF: RF-11, RF-12
-  - Hecho cuando: `git push origin main` con un commit local es rechazado por GitHub y el PR de la rama de T18 muestra los dos checks como obligatorios.
+  - Hecho cuando: `git push origin main` con un commit local es rechazado y el PR de T19 muestra los dos checks como obligatorios.
 
 ## Fase C — Primer despliegue y verificación
 
-- [ ] **T20 [INFRA]** Mergear el PR de T18. Es el primer despliegue automático.
-  - RF: RF-1, RF-2, RF-3, RF-13, RF-14, RF-16, RF-18
+- [ ] **T21 [INFRA]** Mergear el PR de T19. Es el primer despliegue automático.
+  - RF: RF-1, RF-2, RF-13, RF-14, RF-16, RF-18
   - Hecho cuando:
     - el job `deploy` queda en verde sin intervención;
-    - «Deployments» de GitHub muestra el commit en `production`;
-    - `curl -I https://<dominio>` da 200 con un certificado válido;
-    - `curl -I http://<dominio>` da 308 a https;
-    - `alembic current` en el VPS muestra el head;
-    - `which node` en el VPS no encuentra Node;
-    - en el journal, Caddy muestra el certificado obtenido y gestionado para su renovación.
+    - «Deployments» muestra el commit en `production`;
+    - `curl -I https://<dominio>` devuelve 200;
+    - `curl -I http://<dominio>` devuelve 301 a https;
+    - `dc run --rm migrate alembic current` muestra el head;
+    - el VPS no tiene Node ni código fuente: solo imágenes.
 
-- [ ] **T21 [FE]** Desde una caja real o de prueba: cambiar el PIN de `Administrador` y hacer el recorrido manual (autorizar el equipo con Google, entrar con PIN, vender, revisar la hora de la venta, cerrar caja, recargar la página).
+- [ ] **T22 [FE]** Desde una caja: cambiar el PIN de `Administrador` y hacer el recorrido manual (autorizar el equipo con Google, entrar con PIN, vender, revisar la hora de la venta, cerrar caja y recargar la página).
   - RF: RF-4, RF-5, RF-8, RF-9
   - Hecho cuando:
     - el recorrido se completa en el dominio, y la SPA y `/api` se sirven desde el mismo origen;
-    - el login con PIN `1234` es rechazado;
+    - el PIN `1234` es rechazado;
     - la venta muestra la hora de Argentina;
-    - en las herramientas de desarrollo del navegador, las cookies `pos_device` y `pos_session` tienen `Secure` y `HttpOnly`.
+    - las cookies `pos_device` y `pos_session` tienen `Secure` y `HttpOnly`.
 
-- [ ] **T22 [INFRA]** Probar la CI con un PR que rompe un test a propósito.
+- [ ] **T23 [INFRA]** Probar la CI con un PR que rompe un test a propósito.
   - RF: RF-10, RF-11
-  - Hecho cuando: el PR queda en rojo, GitHub no permite mergearlo, y al revertir el cambio queda en verde. Después se cierra sin mergear.
+  - Hecho cuando: el PR queda en rojo y no se puede mergear, y al revertir el cambio queda en verde. Después se cierra sin mergear.
 
-- [ ] **T23 [INFRA]** Probar el despliegue en tres situaciones:
+- [ ] **T24 [INFRA]** Probar el despliegue en tres situaciones:
   - dos merges triviales seguidos: el segundo despliegue espera al primero (RF-17);
-  - un despliegue que falla a propósito (por ejemplo, una variable faltante que impide arrancar): el job queda en rojo y se recupera con `deploy.sh rollback` siguiendo el runbook (RF-15);
-  - con 4 versiones desplegadas, quedan 3 en `releases/` (RF-22).
+  - un despliegue que falla a propósito: el job queda en rojo y se recupera con `deploy.sh rollback` siguiendo el runbook (RF-15);
+  - con 4 despliegues hechos, quedan 3 imágenes `pos-app` (RF-22).
   - RF: RF-15, RF-17, RF-22
-  - Hecho cuando: se cumplen las tres situaciones y la app termina respondiendo en el dominio con la versión correcta (`REVISION`).
+  - Hecho cuando: se cumplen las tres situaciones y `deploy.sh status` muestra el tag correcto.
 
-- [ ] **T24 [INFRA]** Probar la operación y la seguridad del servidor:
-  - `reboot` del VPS: la app vuelve sola (RF-20);
-  - `systemctl kill pos`: se levanta siguiendo el runbook (RF-21);
-  - escaneo de puertos desde afuera (`nmap <dominio>`): solo 22, 80 y 443 (RF-6);
-  - SSH con contraseña o como root: rechazado (RF-7).
-  - RF: RF-6, RF-7, RF-20, RF-21
-  - Hecho cuando: las cuatro comprobaciones dan el resultado esperado y quedan anotadas.
+- [ ] **T25 [INFRA]** Probar operación, seguridad y persistencia:
+  - `reboot`: la app vuelve sola (RF-20);
+  - `docker kill` del contenedor de la app: vuelve sola (RF-21);
+  - `nmap <dominio>` desde afuera: solo 22, 80 y 443 (RF-6);
+  - SSH con contraseña o como root: rechazado (RF-7);
+  - `dc down` y `dc up -d`: se conservan las ventas, los avatares y el certificado (RF-23);
+  - `dc run --rm certbot renew --dry-run`: en verde (RF-3).
+  - RF: RF-3, RF-6, RF-7, RF-20, RF-21, RF-23
+  - Hecho cuando: las seis comprobaciones dan el resultado esperado y quedan anotadas.
 
-- [ ] **T25 [INFRA]** Validación final (fase 6):
+- [ ] **T26 [INFRA]** Validación final (fase 6):
   - tabla RF → tarea → verificación → resultado;
   - `poetry run pytest`, `npm run typecheck`, `npm run build` y `npm test` en verde;
   - revisión de los criterios de finalización de la spec;
   - actualizar el estado en `docs/README.md`.
   - RF: todos
-  - Hecho cuando: los 22 RF tienen resultado «cumple» y la fila de la spec en `docs/README.md` dice «Implementada».
+  - Hecho cuando: los 23 RF tienen resultado «cumple» y la fila de la spec en `docs/README.md` dice «Implementada».
 
 ## Comprobación de cobertura
 
 | RF | Tareas |
 |---|---|
-| RF-1 | T3, T15, T20 |
-| RF-2 | T3, T20 |
-| RF-3 | T3, T20 |
-| RF-4 | T21 |
-| RF-5 | T1, T17, T21 |
-| RF-6 | T2, T6, T16, T24 |
-| RF-7 | T6, T16, T24 |
-| RF-8 | T12, T17, T21 |
-| RF-9 | T4, T5, T16, T21 |
-| RF-10 | T10, T18, T22 |
-| RF-11 | T19, T22 |
-| RF-12 | T19 |
-| RF-13 | T11, T20 |
-| RF-14 | T8, T20 |
-| RF-15 | T8, T9, T13, T23 |
-| RF-16 | T8, T11, T20 |
-| RF-17 | T7, T11, T23 |
-| RF-18 | T10, T11, T20 |
-| RF-19 | T6, T11, T12, T18 |
-| RF-20 | T4, T5, T16, T24 |
-| RF-21 | T4, T13, T24 |
-| RF-22 | T2, T8, T13, T23 |
+| RF-1 | T5, T6, T16, T18, T21 |
+| RF-2 | T5, T21 |
+| RF-3 | T6, T8, T14, T25 |
+| RF-4 | T22 |
+| RF-5 | T1, T18, T22 |
+| RF-6 | T3, T4, T8, T17, T25 |
+| RF-7 | T8, T17, T25 |
+| RF-8 | T13, T18, T22 |
+| RF-9 | T2, T4, T7, T17, T22 |
+| RF-10 | T11, T19, T23 |
+| RF-11 | T20, T23 |
+| RF-12 | T20 |
+| RF-13 | T12, T21 |
+| RF-14 | T4, T9, T21 |
+| RF-15 | T9, T10, T14, T24 |
+| RF-16 | T9, T12, T21 |
+| RF-17 | T9, T12, T24 |
+| RF-18 | T2, T12, T21 |
+| RF-19 | T8, T12, T13, T19 |
+| RF-20 | T4, T7, T17, T25 |
+| RF-21 | T4, T14, T25 |
+| RF-22 | T3, T7, T10, T14, T24 |
+| RF-23 | T4, T5, T18, T25 |
 
-Los 22 RF de la spec (RF-1 a RF-22) aparecen en al menos una tarea, además de T25.
+Los 23 RF de la spec (RF-1 a RF-23) aparecen en al menos una tarea, además de T26.

@@ -1,7 +1,7 @@
 # Spec 001 — Despliegue en VPS DonWeb con CI/CD de GitHub
 
 ## Contexto y objetivo
-El POS hoy solo corre en desarrollo. Para que un comercio piloto venda con él de verdad, hay que publicarlo en un VPS de DonWeb (1 vCPU, 1 GB de RAM, 10 GB NVMe, 1 TB de transferencia), con un dominio propio y HTTPS. El login con Google, que autoriza los equipos, no funciona sin HTTPS. El objetivo es dejar el sistema accesible y seguro para el piloto: cada cambio se verifica automáticamente en GitHub (CI) y lo que llega a `main` se despliega solo en el VPS (CD). Esta etapa no incluye respaldos. El comercio opera con datos reales y se acepta el riesgo de perderlos; los respaldos se definen en una spec futura.
+El POS hoy solo corre en desarrollo. Para que un comercio piloto venda con él de verdad, hay que publicarlo en un VPS de DonWeb (1 vCPU, 1 GB de RAM, 10 GB NVMe, 1 TB de transferencia), con un dominio propio y HTTPS. El login con Google, que autoriza los equipos, no funciona sin HTTPS. El objetivo es dejar el sistema accesible y seguro para el piloto: cada cambio se verifica automáticamente en GitHub (CI) y lo que llega a `main` se despliega solo en el VPS (CD). Por decisión del operador, todos los componentes (servidor web, certificados, base de datos y app) corren en contenedores orquestados con Docker Compose. Esta etapa no incluye respaldos. El comercio opera con datos reales y se acepta el riesgo de perderlos; los respaldos se definen en una spec futura.
 
 ## Usuarios / actores
 - **Comercio piloto** (cajeros y administrador): usan el POS desde el navegador de cada caja, con datos reales.
@@ -48,13 +48,14 @@ Etiquetas: `[BE]` backend, `[FE]` frontend, `[INFRA]` servidor, despliegue y CI/
 
 ### Operación
 - RF-20 [INFRA]: CUANDO el VPS arranque (por ejemplo, tras un reinicio de DonWeb), EL SISTEMA levantará solo la base de datos y la app, sin intervención del operador.
-- RF-21 [INFRA]: SI la app o la base se caen con el VPS encendido, ENTONCES el operador podrá volver a levantarlas siguiendo un procedimiento documentado.
-- RF-22 [INFRA]: EL SISTEMA limitará el tamaño de logs, archivos temporales y versiones viejas desplegadas para que no llenen el disco.
+- RF-21 [INFRA]: SI la app o la base se caen con el VPS encendido, ENTONCES EL SISTEMA las volverá a levantar automáticamente. SI no lo logra, ENTONCES el operador podrá levantarlas siguiendo un procedimiento documentado.
+- RF-22 [INFRA]: EL SISTEMA limitará el tamaño de logs, archivos temporales, versiones viejas desplegadas e imágenes de contenedores viejas para que no llenen el disco.
+- RF-23 [INFRA]: CUANDO se recreen o actualicen los contenedores, EL SISTEMA conservará los datos de la base, los avatares y los certificados.
 
 ## Requisitos no funcionales
 - **Recursos:** en operación normal del piloto, el sistema entra en 1 GB de RAM y 10 GB de disco sin que el sistema operativo mate procesos por falta de memoria. Debe quedar al menos un 30 % de disco libre.
-- **Sistema operativo:** una distribución Linux liviana, para dejarle la mayor parte de la memoria a la app y a la base. La distribución concreta se elige en el plan.
-- **Disponibilidad:** solo en horario del comercio. Cada despliegue puede causar un corte breve, y como el despliegue es automático al mergear, ese corte puede caer en horario de atención: el riesgo se acepta. Si un despliegue falla, se recupera a mano. No hay monitoreo ni alertas (ver Fuera de alcance).
+- **Contenedores:** todos los componentes corren en contenedores orquestados con Docker Compose, como ya corre la base en desarrollo. La base de producción usa la misma versión que la de desarrollo. La distribución Linux del VPS no condiciona las versiones de Python, de la base ni del servidor web.
+- **Disponibilidad:** solo en horario del comercio. Cada despliegue puede causar un corte breve, y como el despliegue es automático al mergear, ese corte puede caer en horario de atención: el riesgo se acepta. Si un despliegue falla, se recupera a mano. Las caídas de la app o de la base se recuperan solas (RF-21). No hay monitoreo ni alertas (ver Fuera de alcance).
 - **Duración del despliegue:** desde el merge hasta la app respondiendo con la versión nueva, el corte visible para el comercio debe ser de pocos minutos.
 - **Pérdida de datos:** esta etapa no tiene respaldos. Si una migración rompe los datos o se pierde el VPS, los datos se pierden: el riesgo se acepta de forma explícita.
 - **Seguridad:** HTTPS obligatorio, secretos solo en el servidor y en GitHub y nunca en el repositorio, base de datos no accesible desde Internet.
@@ -65,7 +66,7 @@ Etiquetas: `[BE]` backend, `[FE]` frontend, `[INFRA]` servidor, despliegue y CI/
 - `API-CONTRACT.md`: ninguno. No hay endpoints nuevos ni modificados.
 - `SCHEMA-DB.md`: ninguno. No hay tablas ni columnas nuevas.
 - Repositorio: se suman los flujos de GitHub Actions (CI y CD), secretos del repo y protección de la rama `main`. El detalle va en el plan.
-- Configuración: cambian los valores de producción de `backend/.env` (`PUBLIC_BASE_URL`, `COOKIE_SECURE`, secretos, `GOOGLE_*`) y la forma de levantar MariaDB fuera del desarrollo.
+- Configuración: cambian los valores de producción de `backend/.env` (`PUBLIC_BASE_URL`, `COOKIE_SECURE`, secretos, `GOOGLE_*`, y `DATABASE_URL` apuntando al servicio de base del entorno de contenedores).
 
 ## Casos límite
 - **Sin memoria:** con 1 GB, un pico (importación de una lista de precios grande, despliegue mientras se vende) podría agotar la RAM, y el sistema operativo podría matar MariaDB en medio de una venta.
@@ -79,14 +80,19 @@ Etiquetas: `[BE]` backend, `[FE]` frontend, `[INFRA]` servidor, despliegue y CI/
 - **CI en verde pero fallo en el VPS:** los tests pasan en GitHub pero la app no arranca en producción (variable de entorno faltante, migración que choca con datos reales).
 - **Push directo a `main`:** salteando el PR, se despliega código sin verificar.
 - **Secreto filtrado:** la credencial de despliegue queda expuesta en un log de GitHub Actions o en un fork.
-- **Reinicio del VPS por DonWeb:** la base tiene que estar lista antes de que la app intente conectarse. Si no, la app no arranca aunque el VPS haya vuelto.
+- **Reinicio del VPS por DonWeb:** la app puede arrancar antes de que la base esté lista. Tiene que reintentar hasta conectarse, en vez de quedar caída aunque el VPS haya vuelto.
+- **Puerto publicado por contenedores:** un puerto publicado por Docker se saltea las reglas del firewall del sistema. Si la base o la app publican un puerto, quedan expuestas a Internet.
+- **Primer certificado:** el servidor web no puede arrancar con HTTPS si el certificado todavía no existe. La primera emisión necesita un arranque solo con HTTP.
+- **Servidor web sin app:** si el servidor web exige que la app exista al arrancar, no levanta antes del primer despliegue ni mientras la app se reinicia.
+- **Imágenes y logs de contenedores:** las imágenes de cada versión y los logs de los contenedores, sin límite, llenan los 10 GB.
+- **Datos fuera de volúmenes:** al recrear un contenedor se pierde todo lo que no está en un volumen persistente (avatares, certificados, datos de la base).
 - **Pérdida del VPS o de la base:** sin respaldos, se pierden todas las ventas, la caja y el catálogo del comercio.
 - **Callback de Google mal configurado:** el dominio de producción no está en los URIs autorizados y ningún equipo puede autorizarse.
 - **Cambio de dominio o DNS sin propagar:** el certificado no se emite y el acceso falla.
 
 ## Fuera de alcance
 - Respaldos de cualquier tipo (diarios o previos a cada despliegue) y su restauración. Quedan para una spec futura.
-- Recuperación automática de la app o la base cuando se caen con el VPS encendido, y monitoreo o alertas. El arranque al reiniciar el VPS sí está en alcance (RF-20).
+- Monitoreo o alertas. El arranque al reiniciar el VPS (RF-20) y la recuperación automática ante caídas (RF-21) sí están en alcance.
 - Actualizaciones sin corte (zero-downtime).
 - Restringir los despliegues a una ventana horaria (se despliega en cada merge, a cualquier hora).
 - Vuelta atrás automática: la vuelta atrás la hace el operador, y solo de la versión del código.
@@ -107,6 +113,9 @@ Etiquetas: `[BE]` backend, `[FE]` frontend, `[INFRA]` servidor, despliegue y CI/
 - CD probado: un merge a `main` se despliega solo con su migración, la app responde en el dominio y GitHub registra el commit desplegado.
 - Un despliegue que falla a propósito queda en rojo y la versión anterior se recupera con el procedimiento de vuelta atrás.
 - Reinicio probado: después de reiniciar el VPS, la app vuelve a responder en el dominio sin intervención.
+- Caída probada: al matar el contenedor de la app, vuelve a responder solo.
+- Persistencia probada: al recrear todos los contenedores, se conservan los datos, los avatares y el certificado.
+- Renovación probada: `certbot renew --dry-run` termina en verde.
 - Procedimientos documentados: despliegue, vuelta atrás de versión y rearranque.
 - `poetry run pytest`, `npm run typecheck`, `npm run build` y `npm test` en verde.
 - Fila de la spec actualizada en `docs/README.md`.
