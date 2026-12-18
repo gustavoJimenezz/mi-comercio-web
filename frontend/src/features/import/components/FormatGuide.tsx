@@ -7,7 +7,7 @@
 import { SpreadsheetSample, type SpreadsheetColumn } from '../../../shared/components/SpreadsheetSample'
 import './FormatGuide.css'
 
-const TEMPLATE_URL = '/plantilla-importacion.xlsx'
+const TEMPLATE_URL = './plantilla-importacion.xlsx'
 
 /** Columnas de la planilla modelo, con su alineación en la hoja de ejemplo. */
 const SHEET_COLUMNS: SpreadsheetColumn[] = [

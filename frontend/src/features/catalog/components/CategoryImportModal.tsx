@@ -12,7 +12,7 @@ import { catalogAdminService } from '../services/catalogAdminService'
 import type { CategoryImportResult } from '../types'
 import './CategoryImportModal.css'
 
-const TEMPLATE_URL = '/plantilla-categorias.xlsx'
+const TEMPLATE_URL = './plantilla-categorias.xlsx'
 
 /** Filas de ejemplo (iguales a las de la planilla modelo). */
 const SAMPLE_ROWS = [['Almacén'], ['Bebidas'], ['Cigarrillos'], ['Golosinas'], ['Lácteos']]

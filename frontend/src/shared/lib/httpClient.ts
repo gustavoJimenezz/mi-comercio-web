@@ -1,14 +1,15 @@
 /**
  * Cliente HTTP base para la API (`backend/docs/architecture/API-CONTRACT.md` §1).
  *
- * - Todas las rutas cuelgan de `/api` (en desarrollo, el proxy de Vite reenvía a :8000).
+ * - Todas las rutas cuelgan de `api`, relativa a la página: en producción queda `<ruta base>/api`
+ *   (spec 001, RF-29) y en desarrollo `/api`, que el proxy de Vite reenvía a :8000.
  * - Envía siempre la cookie de sesión (`credentials: 'include'`).
  * - Ante una respuesta no-2xx lanza `ApiError` con el `detail` del backend ya formateado.
  * - 401 (sin sesión / equipo no autorizado) y 423 (sesión bloqueada) se notifican además a los
  *   suscriptores de `onAuthError`, para que la app cambie de pantalla sin que cada llamada lo maneje.
  */
 
-const BASE_URL = '/api'
+const BASE_URL = 'api'
 
 /** Error de la API con el código HTTP y un mensaje listo para mostrar. `status` 0 = sin conexión. */
 export class ApiError extends Error {

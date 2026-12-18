@@ -1,11 +1,12 @@
 /**
  * Primera capa de ingreso: el navegador no es un equipo autorizado.
- * "Ingresar con Google" navega a `/api/auth/google/login` (redirección completa, no `fetch`);
+ * "Ingresar con Google" navega a `api/auth/google/login`, relativa a la ruta base (redirección completa, no `fetch`);
  * al volver, el servidor dejó la cookie del equipo. Si Google o la cuenta fallan, el servidor
  * vuelve con `?device_error=...`, que se muestra aquí y se limpia de la URL.
  */
 
 import { useState } from 'react'
+import { appConfig } from '../../../app/config'
 import { GOOGLE_LOGIN_URL } from '../services/authService'
 import './LoginView.css'
 
@@ -34,7 +35,7 @@ export function DeviceLoginView() {
     <div className="login-screen">
       <div className="login-box">
         <header className="login-brand">
-          <div className="login-brand-title">Trade Manager POS</div>
+          <div className="login-brand-title">{appConfig.companyName}</div>
           <div className="login-brand-subtitle">Sistema de punto de venta</div>
         </header>
 

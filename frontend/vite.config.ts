@@ -3,6 +3,9 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   plugins: [react()],
+  // Rutas relativas en el build (`./assets/...`): la misma imagen sirve en la raíz o bajo una
+  // ruta base como `/mi-comercio/` (spec 001, RF-29). La app no tiene router: siempre es `<ruta base>/`.
+  base: './',
   server: {
     port: 5173,
     proxy: {

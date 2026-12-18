@@ -6,8 +6,8 @@ import type { AuthorizedDevice, DeviceStatus, LoginRequest, MeResponse, SessionU
 /** Las llamadas de la propia sesión manejan sus 401/423: no disparan `onAuthError`. */
 const SESSION_CALL = { skipAuthNotify: true }
 
-/** Ruta que inicia el login con Google (navegación completa, no `fetch`). */
-export const GOOGLE_LOGIN_URL = '/api/auth/google/login'
+/** Ruta que inicia el login con Google (navegación completa, no `fetch`). Relativa a la ruta base. */
+export const GOOGLE_LOGIN_URL = 'api/auth/google/login'
 
 export const authService = {
   /** ¿Este navegador es un equipo autorizado? (público). */
