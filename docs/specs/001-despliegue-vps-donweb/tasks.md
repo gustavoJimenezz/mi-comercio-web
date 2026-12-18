@@ -463,8 +463,9 @@ Estas dudas bloquean algunas tareas:
     - `curl -I https://<dominio>/` redirige a `/mi-comercio/` con un certificado válido de Let's Encrypt (en `/mi-comercio/`, 502 es esperable: la app todavía no está desplegada);
     - el callback `https://<dominio>/mi-comercio/api/auth/google/callback` aparece en la consola de Google.
   - Hecho el 2026-12-18. Desde afuera: `https://<dominio>/` da 301 a `/mi-comercio/`, `http://<dominio>/` da 301 a https, `/mi-comercio/` da 502 (sin app) y el certificado es de Let's Encrypt de producción (emisor YE1, vence el 2027-03-18). El usuario confirmó los permisos, los valores de los dos archivos y el callback en Google.
+  - `mariadb` no había quedado levantado: se levantó después de T20 con `dc up -d --wait mariadb`. Queda `healthy`, y el usuario de la app (`admin`) entra a `comercio-db`.
 
-- [ ] **T20 [INFRA]** En GitHub:
+- [x] **T20 [INFRA]** En GitHub:
   - generar la clave de despliegue y cargar la pública en `~deploy/.ssh/authorized_keys` del VPS con `restrict`, siguiendo el paso 6 del runbook;
   - crear el entorno `production`, limitado a `main`;
   - cargar los secretos `VPS_HOST`, `VPS_SSH_KEY` (la privada de esa clave) y `VPS_KNOWN_HOSTS` (`ssh-keyscan -p 5189 <dominio>`);
@@ -472,15 +473,16 @@ Estas dudas bloquean algunas tareas:
   - pushear una rama con los cambios de la fase A (push que dispara el usuario).
   - RF: RF-10, RF-19
   - Hecho cuando: `ssh -p 5189 -i <clave> deploy@<dominio> sudo /srv/mi-comercio/bin/deploy.sh status` responde, `ssh -p 5189 -i <clave> deploy@<dominio> sudo ls /root` es rechazado, `backend` y `frontend` quedan en verde en esa rama, `deploy` aparece omitido y los secretos se ven en el entorno sin su valor.
-  - Avance al 2026-12-18, confirmado por el usuario: clave de despliegue cargada con `restrict`, entorno `production` limitado a `main`, y los tres secretos y las tres variables cargados. Falta pushear la rama y ver la CI.
+  - Hecho el 2026-12-18, confirmado por el usuario: clave de despliegue cargada con `restrict`, entorno `production` limitado a `main`, y los tres secretos y las tres variables cargados. Por SSH con la clave de despliegue, `deploy.sh status` responde (`kiosco-sonia`, sin versión activa) y `sudo -n ls /root` es rechazado. Rama `feat/001-despliegue-vps` pusheada con `backend` y `frontend` en verde.
 
-- [ ] **T21 [INFRA]** Crear el ruleset de `main`:
+- [x] **T21 [INFRA]** Crear el ruleset de `main`:
   - PR obligatorio con `backend` y `frontend` en verde;
   - 0 aprobaciones;
   - bloquea push directo y force push;
   - sin bypass para administradores.
   - RF: RF-11, RF-12
   - Hecho cuando: `git push origin main` con un commit local es rechazado y el PR de T20 muestra los dos checks como obligatorios.
+  - Hecho el 2026-12-18, confirmado por el usuario: ruleset `main` activo, el push directo a `main` es rechazado y el PR de `feat/001-despliegue-vps` muestra `backend` y `frontend` como Required.
 
 ## Fase C — Primer despliegue y verificación
 
