@@ -28,6 +28,7 @@ Constitución → Contexto del agente → Spec → Clarificación → Plan → T
 | Contrato REST | `../backend/docs/architecture/API-CONTRACT.md` | Fuente de los tipos TS. Se actualiza antes que el frontend |
 | Esquema y estructura | `../backend/docs/architecture/SCHEMA-DB.md`, `../backend/docs/architecture/README_ESTRUCTURE_BACKEND.md` | Tablas y capas del backend |
 | Guía del servidor | `SERVIDOR.md` | Cómo está armado el VPS: carpeta, archivos de variables, alias `dc`, acceso SSH y firewalls |
+| Certificado HTTPS | `CERTIFICADO-HTTPS.md` | Cómo se obtiene y se renueva el certificado de Let's Encrypt, con teoría y bibliografía |
 | Deuda técnica | `DEUDA-TECNICA.md` | Decisiones postergadas a conciencia, con su riesgo y por dónde retomarlas |
 | Producción `[INFRA]` | `../deploy/README.md` (runbook), `../deploy/`, `../Dockerfile`, `../.github/workflows/ci.yml` | Despliegue en el VPS, CI/CD y operación (spec 001) |
 

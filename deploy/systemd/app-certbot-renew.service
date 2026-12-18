@@ -1,8 +1,8 @@
 # Renovación del certificado HTTPS (spec 001, RF-3). La dispara app-certbot-renew.timer.
 # provision.sh la instala en /etc/systemd/system/.
 #
-# certbot solo renueva si faltan menos de 30 días para el vencimiento; si no, no
-# hace nada. Después se recarga nginx para que tome el certificado nuevo (recargar
+# certbot solo renueva si le queda menos de un tercio de la vigencia (unos 30 días
+# en un certificado de 90); si no, no hace nada. Después se recarga nginx para que tome el certificado nuevo (recargar
 # sin cambios no corta conexiones).
 #
 # Ver el resultado: systemctl status app-certbot-renew.service

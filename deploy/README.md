@@ -21,13 +21,24 @@ Una vez configurado, el despliegue es automático. Cada merge a `main` con la CI
 
 ### Alias `dc`
 
-Todos los comandos de Docker Compose del VPS usan los mismos archivos. `/srv/mi-comercio` es de root, por eso van con `sudo`. Definir el alias una vez, en el VPS, después del paso 2:
+Todos los comandos de Docker Compose del VPS usan los mismos archivos. `/srv/mi-comercio` es de root, por eso van con `sudo`. Definir el alias una vez, en el VPS, después del paso 3 (necesita `.env.instance` y `.env.image`, que crea `deploy.sh init`). Pegar de a una línea:
 
 ```bash
 # [VPS]
-echo "alias dc='sudo docker compose --project-directory /srv/mi-comercio --env-file /srv/mi-comercio/.env --env-file /srv/mi-comercio/.env.instance --env-file /srv/mi-comercio/.env.image'" >> ~/.bashrc
+# Limpia restos de un alias anterior (también si quedó partido en varias líneas).
+sed -i -e '/alias dc=/d' -e '/srv\/mi-comercio/d' -e '/srv\/pos/d' ~/.bashrc
+unalias dc 2>/dev/null
+# Líneas cortas a propósito: una línea larga copiada desde un chat o una web puede
+# llegar partida, y el alias queda roto.
+D=/srv/mi-comercio
+F="--env-file $D/.env --env-file $D/.env.instance"
+F="$F --env-file $D/.env.image"
+echo "alias dc='sudo docker compose --project-directory $D $F'" >> ~/.bashrc
 source ~/.bashrc
+dc config -q && echo "compose ok"   # tiene que imprimir «compose ok»
 ```
+
+Si aparece `flag needs an argument: --env-file` o `Permission denied`, el alias quedó partido: volver a correr el bloque completo. Más detalle en [`docs/SERVIDOR.md`](../docs/SERVIDOR.md#el-alias-dc).
 
 ### Qué hay en el VPS
 
@@ -108,7 +119,7 @@ sudo -l -U deploy | tail -1                  # (root) NOPASSWD: /srv/mi-comercio
 ssh -o PreferredAuthentications=password root@<dominio> true   # con una contraseña incorrecta: Permission denied
 ```
 
-Después, definir el alias `dc` (ver «Antes de empezar»).
+El alias `dc` se define en el paso 3, después de `deploy.sh init`.
 
 ### 3. Secretos y nombre del comercio
 
@@ -133,7 +144,7 @@ sudo nano /srv/mi-comercio/.env
 | Variable | Valor |
 |---|---|
 | `DB_ROOT_PASSWORD` | la primera contraseña generada |
-| `DB_NAME` / `DB_USER` | dejar `comercio-db` y `pos` |
+| `DB_NAME` / `DB_USER` | `comercio-db` y `pos` por defecto; se pueden cambiar (por ejemplo, `DB_USER=admin`, pero no `root`) siempre que `DATABASE_URL` use los mismos. Fijarlos antes del primer arranque de MariaDB: después cambiarlos requiere otros pasos |
 | `DB_PASSWORD` | la segunda contraseña generada |
 | `APP_DOMAIN` | `<dominio>` |
 | `APP_BASE_PATH` | dejar `/mi-comercio`: es la `<ruta base>` |
@@ -148,7 +159,7 @@ sudo nano /srv/mi-comercio/backend.env
 
 | Variable | Valor |
 |---|---|
-| `DATABASE_URL` | `mysql+pymysql://pos:<DB_PASSWORD>@mariadb:3306/comercio-db?charset=utf8mb4`, con el mismo `DB_PASSWORD` de `.env`. El host es `mariadb`, el servicio de compose. |
+| `DATABASE_URL` | `mysql+pymysql://<DB_USER>:<DB_PASSWORD>@mariadb:3306/<DB_NAME>?charset=utf8mb4`, con los mismos valores de `.env`. El host es `mariadb`, el servicio de compose. |
 | `SECRET_KEY` | la clave generada |
 | `GOOGLE_ALLOWED_EMAILS` | cuentas de Google que pueden autorizar cajas, separadas por coma |
 | `COOKIE_SECURE` | `true` |
@@ -162,6 +173,8 @@ Fijar el nombre del comercio. Este paso fija el prefijo de los contenedores y vo
 sudo /srv/mi-comercio/bin/deploy.sh init "<COMPANY_NAME>"
 ```
 
+Definir el alias `dc` (ver «Antes de empezar»): lo usa la verificación.
+
 **Verificación:**
 
 ```bash
@@ -171,7 +184,11 @@ sudo grep -E '^(DB_ROOT_PASSWORD|DB_PASSWORD|APP_DOMAIN|CERTBOT_EMAIL)=$' /srv/m
 sudo grep -cE '^SECRET_KEY=.{32,}$' /srv/mi-comercio/backend.env           # 1: definida, de 32 caracteres o más
 sudo grep -cE '^APP_BASE_PATH=/[a-z0-9][a-z0-9-]*$' /srv/mi-comercio/.env   # 1: empieza con / y sin barra final
 sudo grep -c '^PUBLIC_BASE_URL=' /srv/mi-comercio/backend.env              # 0: la arma compose
-sudo grep -cE '^DATABASE_URL=mysql\+pymysql://pos:[0-9a-f]+@mariadb:' /srv/mi-comercio/backend.env   # 1
+# Usuario y contraseña de DATABASE_URL iguales a DB_USER y DB_PASSWORD de .env (no los imprime):
+u=$(sudo sed -n 's/^DB_USER=//p' /srv/mi-comercio/.env)
+a=$(sudo sed -n 's/^DB_PASSWORD=//p' /srv/mi-comercio/.env)
+b=$(sudo sed -nE "s#^DATABASE_URL=[^:]+://$u:([^@]*)@mariadb:.*#\1#p" /srv/mi-comercio/backend.env)
+[ -n "$a" ] && [ "$a" = "$b" ] && echo "coinciden" || echo "NO coinciden"
 sudo cat /srv/mi-comercio/.env.instance                              # APP_INSTANCE=<nombre normalizado>
 dc config -q && echo "compose ok"
 dc config | grep PUBLIC_BASE_URL                             # https://<dominio><ruta base>
@@ -220,7 +237,7 @@ sudo /srv/mi-comercio/bin/init-cert.sh --staging   # prueba: tiene que terminar 
 sudo /srv/mi-comercio/bin/init-cert.sh             # certificado real; activa HTTPS en nginx
 ```
 
-`init-cert.sh` levanta nginx si hace falta. Se puede volver a correr: si el certificado ya existe, no hace nada.
+Qué hace por dentro y cómo se renueva: [`docs/CERTIFICADO-HTTPS.md`](../docs/CERTIFICADO-HTTPS.md). `init-cert.sh` levanta nginx si hace falta. Se puede volver a correr: si el certificado ya existe, no hace nada.
 
 **Verificación:**
 
@@ -487,9 +504,9 @@ Si nada de eso funciona, un reinicio completo del VPS levanta todo en orden (`su
 
 ### Certificados
 
-El temporizador `app-certbot-renew.timer` intenta renovar dos veces por día. Certbot solo renueva cuando faltan menos de 30 días, y después recarga nginx (RF-3).
+El temporizador `app-certbot-renew.timer` intenta renovar dos veces por día. Certbot solo renueva cuando le queda menos de un tercio de la vigencia (unos 30 días en un certificado de 90), y después recarga nginx (RF-3). Cómo funciona todo esto, con bibliografía: [`docs/CERTIFICADO-HTTPS.md`](../docs/CERTIFICADO-HTTPS.md).
 
-> **Nadie avisa si la renovación falla.** Let's Encrypt dejó de mandar mails de vencimiento en 2025, y el sistema no tiene alertas. Revisar la fecha de vencimiento una vez por mes con los comandos de abajo: si faltan menos de 20 días, la renovación automática está fallando.
+> **Nadie avisa si la renovación falla.** Let's Encrypt dejó de mandar mails de vencimiento en 2025, y el sistema no tiene alertas. Revisar la fecha de vencimiento una vez por mes con los comandos de abajo: si faltan menos de 10 días, la renovación automática está fallando (con los certificados de 45 días que llegan en 2028, certbot renovará unos 15 días antes).
 
 ```bash
 # [VPS]
@@ -498,7 +515,7 @@ systemctl list-timers app-certbot-renew.timer             # próxima ejecución
 sudo journalctl -u app-certbot-renew.service --since "-7 days"   # resultado de las últimas
 ```
 
-Renovar a mano, por ejemplo si faltan menos de 20 días:
+Renovar a mano, por ejemplo si faltan menos de 10 días:
 
 ```bash
 # [VPS]
