@@ -44,10 +44,10 @@ const NAV_ITEMS: NavItem[] = [
 
 /** Secciones del submenú «Gestor de datos». */
 const DATA_MANAGER_ITEMS: NavItem[] = [
-  { key: 'inventory', label: 'Inventario de Productos' },
+  { key: 'inventory', label: 'Productos' },
   { key: 'categories', label: 'Categorías', adminOnly: true },
-  { key: 'import', label: 'Importar Productos', adminOnly: true },
-  { key: 'users', label: 'Usuarios', adminOnly: true },
+  { key: 'import', label: 'Importar', adminOnly: true },
+  { key: 'users', label: 'Usuarios autorizados', adminOnly: true },
   { key: 'devices', label: 'Equipos autorizados', adminOnly: true },
 ]
 

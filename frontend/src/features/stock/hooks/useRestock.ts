@@ -1,9 +1,9 @@
 /**
- * Reposición rápida por código de barras: busca la variante, suma la cantidad con `RESTOCK`
+ * Reposición rápida: guarda la variante elegida en el buscador, suma la cantidad con `RESTOCK`
  * y guarda en memoria las reposiciones de la sesión.
  */
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { parseScaled, toDecimalString } from '../../../shared/lib/decimal'
 import { ApiError } from '../../../shared/lib/httpClient'
 import { stockService } from '../services/stockService'
@@ -27,35 +27,16 @@ export function addToStock(stock: string, quantityMilli: number): string | null 
 
 export function useRestock() {
   const [variant, setVariant] = useState<VariantResponse | null>(null)
-  const [looking, setLooking] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [lastRecord, setLastRecord] = useState<RestockRecord | null>(null)
   const [records, setRecords] = useState<RestockRecord[]>([])
-  const lastLookup = useRef(0)
 
-  /** Busca el código exacto. Devuelve `true` si encontró la variante. Descarta respuestas viejas. */
-  const lookup = useCallback(async (barcode: string): Promise<boolean> => {
-    const code = barcode.trim()
-    if (!code) return false
-    const requestId = ++lastLookup.current
-    setLooking(true)
+  /** Elige la variante a reponer (desde el buscador) y limpia los mensajes previos. */
+  const select = useCallback((found: VariantResponse) => {
+    setVariant(found)
     setError('')
     setLastRecord(null)
-    try {
-      const found = await stockService.getByBarcode(code)
-      if (requestId !== lastLookup.current) return false
-      setVariant(found)
-      return true
-    } catch (err) {
-      if (requestId !== lastLookup.current) return false
-      setVariant(null)
-      const notFound = err instanceof ApiError && err.status === 404
-      setError(notFound ? `No hay un producto activo con el código ${code}.` : errorMessage(err, 'No se pudo buscar el código.'))
-      return false
-    } finally {
-      if (requestId === lastLookup.current) setLooking(false)
-    }
   }, [])
 
   /** Suma `quantityMilli` (> 0) a la variante elegida. Devuelve `true` si se registró. */
@@ -92,11 +73,9 @@ export function useRestock() {
 
   /** Descarta la variante elegida y el mensaje de error. */
   const clear = useCallback(() => {
-    lastLookup.current++
     setVariant(null)
-    setLooking(false)
     setError('')
   }, [])
 
-  return { variant, looking, saving, error, lastRecord, records, lookup, restock, clear }
+  return { variant, saving, error, lastRecord, records, select, restock, clear }
 }

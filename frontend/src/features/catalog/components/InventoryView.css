@@ -34,6 +34,9 @@
 .inventory-table-wrap .table td { border-bottom-color: var(--surface); }
 .inventory-table-wrap .table tr.inventory-group-end td,
 .inventory-table-wrap .table td[rowspan] { border-bottom-color: var(--border); }
+/* Fondo alterno: en Productos se alterna por producto (todas sus variantes juntas, por el rowspan);
+   en Categorías, por fila. */
+.inventory-table-wrap .table tr.inventory-row-alt td { background: var(--primary-light); }
 
 .inventory-product { font-weight: 600; vertical-align: top; }
 .inventory-mono { font-family: ui-monospace, "Cascadia Mono", "Ubuntu Mono", monospace; }

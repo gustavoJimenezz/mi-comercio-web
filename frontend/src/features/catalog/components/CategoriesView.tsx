@@ -120,7 +120,7 @@ export function CategoriesView() {
       )}
 
       <div className="card inventory-table-wrap">
-        <table className="table">
+        <table className="table categories-table">
           <thead>
             <tr>
               <th>Nombre</th>
@@ -136,10 +136,10 @@ export function CategoriesView() {
                 </td>
               </tr>
             ) : (
-              categories.map((category) => {
+              categories.map((category, index) => {
                 const isEditing = editing?.id === category.id
                 return (
-                  <tr key={category.id}>
+                  <tr key={category.id} className={index % 2 === 1 ? 'inventory-row-alt' : undefined}>
                     <td>
                       {isEditing ? (
                         <input

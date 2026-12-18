@@ -11,7 +11,7 @@ En Admin › Inventario, el modal «Editar producto» muestra el stock de cada v
 - H1: Como admin quiero corregir el stock de una variante desde el modal de edición del producto para que el sistema refleje lo que hay en el local.
 
 ## Requisitos funcionales (criterios de aceptación en EARS)
-- RF-1: MIENTRAS se edita un producto existente, EL SISTEMA muestra el stock de cada variante activa como un campo editable que arranca con el stock actual.
+- RF-1: MIENTRAS se edita un producto existente, EL SISTEMA muestra el stock de cada variante activa como un campo editable que arranca con el stock actual, sin ceros decimales sobrantes (`"1.000"` → `1`, `"0.350"` → `0.35`). El stock mínimo se muestra igual.
 - RF-2: CUANDO el admin guarda y el stock de una variante existente es distinto del original, EL SISTEMA envía `POST /api/variants/{id}/stock-movements` con `{ "movement_type": "ADJUSTMENT", "target_stock": "<3 decimales>" }`, sin nota.
 - RF-3: SI el stock de una variante no cambió, ENTONCES EL SISTEMA no envía ningún movimiento de stock para ella.
 - RF-4: SI el stock cargado está vacío, no es un número, es negativo, tiene más de 3 decimales o tiene decimales en una unidad discreta, ENTONCES EL SISTEMA muestra el error en el modal y no envía nada.

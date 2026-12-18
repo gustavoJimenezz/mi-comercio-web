@@ -10,7 +10,58 @@
 .restock-title { margin: 0; font-size: 20px; font-weight: 700; color: var(--text-primary); }
 
 .restock-panel { display: flex; flex-direction: column; gap: 12px; }
-.restock-form { display: flex; flex-direction: column; gap: 4px; max-width: 420px; }
+.restock-form { display: flex; flex-direction: column; gap: 4px; max-width: 560px; }
+
+/* ===== Buscador ===== */
+/* El desplegable se superpone al producto elegido y al historial. */
+.restock-search-field { position: relative; z-index: 20; }
+.restock-search-input { width: 100%; padding-right: 96px; }
+.restock-search-spinner {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 12px;
+  color: var(--text-hint);
+  pointer-events: none;
+}
+.restock-search-results {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+  max-height: 320px;
+  overflow-y: auto;
+}
+.restock-search-results ul { list-style: none; margin: 0; padding: 0; }
+.restock-search-message { margin: 0; padding: 10px 12px; font-size: 13px; color: var(--text-secondary); }
+.restock-search-message.is-error { color: var(--danger); }
+.restock-search-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+.restock-search-item:last-child { border-bottom: none; }
+.restock-search-item.is-highlighted { background: var(--surface-hover); }
+.restock-search-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.restock-search-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.restock-search-item-category { font-size: 11px; color: var(--text-hint); }
+.restock-search-item-barcode {
+  font-family: ui-monospace, "Cascadia Mono", "Ubuntu Mono", monospace;
+  font-size: 11px;
+  color: var(--text-hint);
+  white-space: nowrap;
+}
+.restock-search-item-stock { font-size: 11px; color: var(--text-hint); white-space: nowrap; }
+.restock-search-item-stock.is-low { color: var(--danger); font-weight: 600; }
 
 .restock-mono { font-family: ui-monospace, "Cascadia Mono", "Ubuntu Mono", monospace; }
 .restock-muted { color: var(--text-secondary); }

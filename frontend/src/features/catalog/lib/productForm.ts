@@ -61,6 +61,11 @@ export type VariantField =
   | 'initialStock'
   | 'stock'
 
+/** "12.000" → "12"; "0.350" → "0.35". Sin separador de miles, para que el input se pueda volver a leer. */
+function trimQuantity(value: string): string {
+  return value.includes('.') ? value.replace(/\.?0+$/, '') : value
+}
+
 let keySeq = 0
 const nextKey = () => `v${++keySeq}`
 
@@ -97,9 +102,9 @@ function variantDraftFrom(v: VariantAdmin): VariantDraft {
     cost: v.current_cost,
     margin: trimMargin(v.margin_percent),
     price: v.current_price,
-    minStock: v.min_stock,
+    minStock: trimQuantity(v.min_stock),
     initialStock: '0',
-    stock: v.stock,
+    stock: trimQuantity(v.stock),
     priceEdited: false,
   }
 }
