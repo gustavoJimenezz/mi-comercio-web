@@ -134,6 +134,8 @@ jobs:
       IMAGE: pos-app:${{ github.sha }}
       APP_DOMAIN: ${{ vars.APP_DOMAIN }}
       COMPANY_NAME: ${{ vars.COMPANY_NAME }}
+      # Puerto SSH del VPS: en DonWeb, 5189. Vacía = 22.
+      VPS_SSH_PORT: ${{ vars.VPS_SSH_PORT }}
 
     steps:
       - uses: actions/checkout@v7
@@ -151,6 +153,10 @@ jobs:
               missing=1
             fi
           done
+          if [[ -n "$VPS_SSH_PORT" && ! "$VPS_SSH_PORT" =~ ^[0-9]{1,5}$ ]]; then
+            echo "::error::VPS_SSH_PORT tiene que ser un número de puerto (runbook, paso 7)."
+            missing=1
+          fi
           exit "$missing"
 
       # El nombre del comercio viaja dentro de la imagen (RF-26). Sin registry: la
@@ -175,10 +181,12 @@ jobs:
           printf '%s\n' "$VPS_KNOWN_HOSTS" > "$SSH_DIR/known_hosts"
           chmod 600 "$SSH_DIR/deploy_key" "$SSH_DIR/known_hosts"
           # Solo la huella cargada en VPS_KNOWN_HOSTS: si el servidor presenta otra,
-          # la conexión se corta (StrictHostKeyChecking).
+          # la conexión se corta (StrictHostKeyChecking). Con un puerto distinto de 22,
+          # `ssh-keyscan -p` la imprime como [host]:puerto, y se carga tal cual.
           cat > "$SSH_DIR/config" <<EOF
           Host vps
             HostName $VPS_HOST
+            Port ${VPS_SSH_PORT:-22}
             User deploy
             IdentityFile $SSH_DIR/deploy_key
             IdentitiesOnly yes
@@ -195,14 +203,14 @@ jobs:
       - name: Enviar la configuración
         run: |
           tar -cz -C deploy compose.yml nginx mariadb \
-            | ssh -F "$SSH_DIR/config" vps sudo /srv/pos/bin/deploy.sh config "$GITHUB_SHA"
+            | ssh -F "$SSH_DIR/config" vps sudo /srv/mi-comercio/bin/deploy.sh config "$GITHUB_SHA"
 
       # La imagen viaja por stdin. deploy.sh la carga, verifica el nombre del
       # comercio, migra, levanta la app y espera el chequeo de salud (RF-14, RF-16).
       - name: Desplegar
         run: |
           docker save "$IMAGE" | gzip \
-            | ssh -F "$SSH_DIR/config" vps sudo /srv/pos/bin/deploy.sh deploy "$GITHUB_SHA"
+            | ssh -F "$SSH_DIR/config" vps sudo /srv/mi-comercio/bin/deploy.sh deploy "$GITHUB_SHA"
 
       # De punta a punta: DNS, nginx, TLS, la redirección a la ruta base y la app
       # (RF-1, RF-16, RF-27). La ruta base vive solo en el VPS: se toma de la

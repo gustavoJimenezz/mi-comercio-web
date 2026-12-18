@@ -26,7 +26,7 @@ Etiquetas: `[BE]` backend, `[FE]` frontend, `[INFRA]` servidor, despliegue y CI/
 
 ### Seguridad del servidor
 - RF-6 [INFRA]: EL SISTEMA no expondrá a Internet la base de datos ni ningún puerto que no sea web (HTTP/HTTPS) o de administración remota.
-- RF-7 [INFRA]: SI alguien intenta administrar el servidor sin credenciales válidas, ENTONCES EL SISTEMA rechazará el acceso. La administración remota no se hace con contraseña de root.
+- RF-7 [INFRA]: SI alguien intenta administrar el servidor sin credenciales válidas, ENTONCES EL SISTEMA rechazará el acceso. Por ahora el operador administra como root con la contraseña que entregó DonWeb (decisión del operador, 2026-12-17). El acceso de GitHub (despliegues) es solo con clave y no puede usar contraseña.
 - RF-8 [INFRA]: Antes de habilitar el uso del comercio, EL SISTEMA no tendrá ningún usuario con el PIN por defecto (`1234`) ni secretos de desarrollo (`SECRET_KEY`, contraseñas de base) reutilizados en producción.
 
 ### Hora
@@ -92,6 +92,7 @@ Etiquetas: `[BE]` backend, `[FE]` frontend, `[INFRA]` servidor, despliegue y CI/
 - **Secreto filtrado:** la credencial de despliegue queda expuesta en un log de GitHub Actions o en un fork.
 - **Reinicio del VPS por DonWeb:** la app puede arrancar antes de que la base esté lista. Tiene que reintentar hasta conectarse, en vez de quedar caída aunque el VPS haya vuelto.
 - **Puerto publicado por contenedores:** un puerto publicado por Docker se saltea las reglas del firewall del sistema. Si la base o la app publican un puerto, quedan expuestas a Internet.
+- **SSH en un puerto no estándar:** el proveedor puede hacer escuchar SSH en otro puerto y cerrar el 22 en su propio firewall (en DonWeb, SSH entra por el 5189). Si el firewall del VPS solo dejara entrar el 22, el operador y GitHub quedarían afuera del servidor, y recuperarlo exige la consola web del proveedor (pasó el 2026-12-17).
 - **Primer certificado:** el servidor web no puede arrancar con HTTPS si el certificado todavía no existe. La primera emisión necesita un arranque solo con HTTP.
 - **Servidor web sin app:** si el servidor web exige que la app exista al arrancar, no levanta antes del primer despliegue ni mientras la app se reinicia.
 - **Imágenes y logs de contenedores:** las imágenes de cada versión y los logs de los contenedores, sin límite, llenan los 10 GB.
@@ -125,6 +126,7 @@ Etiquetas: `[BE]` backend, `[FE]` frontend, `[INFRA]` servidor, despliegue y CI/
 - Migrar datos del entorno de desarrollo a producción.
 - Cambios de funcionalidad del POS, salvo el nombre del comercio configurable (RF-25, RF-26) y la ruta base (RF-27 a RF-29).
 - Aplicar automáticamente un cambio de nombre del cliente durante el despliegue: lo aplica el operador (RF-26).
+- Endurecer el acceso SSH del operador (solo con clave, sin root, bloqueo de IPs tras intentos fallidos): queda para una spec futura de seguridad.
 
 ## Criterios de finalización
 - Cada RF `[INFRA]` tiene su verificación manual sobre el VPS o en GitHub aprobada: acceso por HTTPS, redirección desde HTTP, puertos cerrados y hora de Argentina en una venta de prueba.
@@ -147,4 +149,4 @@ Etiquetas: `[BE]` backend, `[FE]` frontend, `[INFRA]` servidor, despliegue y CI/
 ## Dudas abiertas
 Ninguna. Resueltas el 2026-12-17:
 - Dominio: el nombre de host del VPS, `vps-6785810-x.dattaweb.com`, con la ruta base `/mi-comercio` (RF-27 a RF-29).
-- Email de Let's Encrypt (`CERTBOT_EMAIL`): lo carga el operador en `/srv/pos/.env` al hacer T19; no se escribe en el repositorio.
+- Email de Let's Encrypt (`CERTBOT_EMAIL`): lo carga el operador en `/srv/mi-comercio/.env` al hacer T19; no se escribe en el repositorio.

@@ -6,7 +6,7 @@ Cada tarea dura menos de 30 minutos. Están ordenadas por dependencia: una tarea
 
 | Fase | Tareas | Quién | Qué |
 |---|---|---|---|
-| A — Repositorio | T1–T16 (incluye T2a, T2b, T4a, T16a y la ruta base T16b–T16e) | El agente | Archivos del repositorio. El backend va primero (constitución §4). |
+| A — Repositorio | T1–T16 (incluye T2a, T2b, T4a, T16a, la ruta base T16b–T16e, T16f, T16g y T16h) | El agente | Archivos del repositorio. El backend va primero (constitución §4). |
 | B — Configuración | T17–T21 | El usuario, con el runbook | DonWeb, el VPS y GitHub. El agente no tiene acceso al VPS ni a la configuración de GitHub. |
 | C — Verificación | T22–T27 | El usuario, con el agente | Primer despliegue y verificación de los RF sobre el servidor. |
 
@@ -17,7 +17,7 @@ Ningún commit ni `git push` sin pedido explícito. Los pasos que requieren push
 Estas dudas bloquean algunas tareas:
 
 - [x] Confirmar que las imágenes base (`python`, `node`, `mariadb`, `nginx`, `certbot`), el repositorio oficial de Docker y las acciones oficiales de GitHub no cuentan como «dependencias nuevas». Bloquea **T2**, **T4**, **T5**, **T7** y **T12**. Aprobado por el usuario el 2026-12-17.
-- [x] Definir el email para Let's Encrypt (`CERTBOT_EMAIL`). Bloquea **T19**. Resuelto el 2026-12-17: lo carga el usuario en `/srv/pos/.env` en T19; no va en el repositorio.
+- [x] Definir el email para Let's Encrypt (`CERTBOT_EMAIL`). Bloquea **T19**. Resuelto el 2026-12-17: lo carga el usuario en `/srv/mi-comercio/.env` en T19; no va en el repositorio.
 - [x] Elegir el dominio (única duda abierta de la spec). Bloquea **T17**. Resuelto el 2026-12-17: el nombre de host del VPS, `vps-6785810-x.dattaweb.com`, con la ruta base `/mi-comercio` (RF-27 a RF-29, tareas T16b a T16e).
 
 ## Fase A — Repositorio
@@ -95,7 +95,7 @@ Estas dudas bloquean algunas tareas:
   - RF: RF-25, RF-26
   - Hecho cuando:
     - con `docker build --build-arg COMPANY_NAME="Almacén Don José" -t pos-app:test .`, el bundle contiene el nombre y, en la imagen, `company_slug(get_company_name())` imprime `almacen-don-jose` y `setup_logging()` imprime `/home/pos/.local/share/almacen-don-jose/pos.log`;
-    - en una copia de `/srv/pos` con `APP_INSTANCE=almacen-don-jose` en `.env.instance`, `config -q` es válido y sin `.env.instance` falla con un mensaje claro;
+    - en una copia de `/srv/mi-comercio` con `APP_INSTANCE=almacen-don-jose` en `.env.instance`, `config -q` es válido y sin `.env.instance` falla con un mensaje claro;
     - `up -d` crea los volúmenes `almacen-don-jose_db_data` y `almacen-don-jose_avatars` y los contenedores `almacen-don-jose-*`; `migrate` termina con código 0, `/api/auth/device` responde 200 y no hay puertos publicados;
     - `git check-ignore deploy/backend.env` lo confirma.
 
@@ -126,21 +126,21 @@ Estas dudas bloquean algunas tareas:
   - pone la zona horaria del host;
   - crea un swap de 1 GB con `vm.swappiness=10`;
   - crea los usuarios `operador` y `deploy` (este último fuera del grupo `docker`), con `~deploy/.ssh` en 700 y `authorized_keys` vacío en 600;
-  - crea `/srv/pos`, copia la configuración e instala `bin/deploy.sh` con dueño root. `.env.image` y `.env.instance` no los crea: los crea `deploy.sh init` (T9).
+  - crea `/srv/mi-comercio`, copia la configuración e instala `bin/deploy.sh` con dueño root. `.env.image` y `.env.instance` no los crea: los crea `deploy.sh init` (T9).
   - RF: RF-9, RF-20, RF-22
   - Hecho cuando: `bash -n deploy/provision.sh` no da errores y, leído en el diff, cada paso verifica si ya está hecho antes de hacerlo y el script usa `set -euo pipefail`.
   - Nota (2026-12-17): además de lo pedido, el script:
     - copia las claves SSH de root a `operador` si este no tiene ninguna, para que no quede afuera cuando T8 desactive root;
     - pide la contraseña de `operador` si no tiene (la usa sudo) y bloquea la de `deploy`;
-    - crea `/srv/pos/.env` y `backend.env` (600) desde los `.example` solo si no existen;
-    - copia `compose.yml`, nginx y mariadb a `/srv/pos` **solo la primera vez**, porque después los actualiza cada despliegue;
+    - crea `/srv/mi-comercio/.env` y `backend.env` (600) desde los `.example` solo si no existen;
+    - copia `compose.yml`, nginx y mariadb a `/srv/mi-comercio` **solo la primera vez**, porque después los actualiza cada despliegue;
     - instala también `bin/init-cert.sh`.
     Se probó en contenedores `debian:12` (dos corridas, idempotente) y `ubuntu:24.04` (repositorio de Docker), con `systemctl` simulado. Timezone y swap no se pudieron probar en contenedor.
 
 - [x] **T8 [INFRA]** Completar `deploy/provision.sh`, parte 2:
   - nftables en la tabla `inet app_filter`, sin `flush ruleset`, con entrada solo a 22, 80 y 443;
   - `sshd` con `PasswordAuthentication no`, `PermitRootLogin no` y `AllowUsers operador deploy`;
-  - sudoers: `deploy` solo puede ejecutar `/srv/pos/bin/deploy.sh`;
+  - sudoers: `deploy` solo puede ejecutar `/srv/mi-comercio/bin/deploy.sh`;
   - habilita `app-certbot-renew.timer`;
   - corre `apt-get clean`.
   - RF: RF-3, RF-6, RF-7, RF-19
@@ -148,7 +148,7 @@ Estas dudas bloquean algunas tareas:
   - Antes de desactivar root y las contraseñas en `sshd`, verificar que `operador` tenga al menos una clave en `authorized_keys` y contraseña para sudo; si no, abortar sin tocar `sshd` (evita quedar afuera del VPS). Validar con `sshd -t` antes de recargar.
   - Nota (2026-12-17): las reglas, el sudoers y la configuración de SSH quedaron como archivos propios, en lugar de escritos dentro del script: `deploy/nftables/app_filter.nft`, `deploy/sudoers/app-deploy` y `deploy/ssh/10-app.conf`. `provision.sh` los valida antes de instalarlos (`nft -c`, `visudo -cf`, `sshd -t` y `sshd -T`).
     - Se agregó `deploy/systemd/app-firewall.service`, que carga la tabla al bootear. No se usa `nftables.service`, porque su configuración por defecto en Debian vacía todo el ruleset.
-    - `app-certbot-renew.service` suma `ConditionPathExists=/srv/pos/.env.instance`: hasta `deploy.sh init`, el temporizador se saltea sin marcar error.
+    - `app-certbot-renew.service` suma `ConditionPathExists=/srv/mi-comercio/.env.instance`: hasta `deploy.sh init`, el temporizador se saltea sin marcar error.
     - Probado en `debian:12` con `NET_ADMIN`:
       - el firewall aplicado dos veces deja una sola tabla, con `policy drop` y entrada a 22, 80 y 443;
       - SSH aborta si `operador` no tiene clave o contraseña, y le gana a un `50-cloud-init.conf` con `PasswordAuthentication yes`;
@@ -158,14 +158,14 @@ Estas dudas bloquean algunas tareas:
   - `init "<nombre>"` (RF-26): normaliza el nombre en bash (`iconv -t ASCII//TRANSLIT`, minúsculas, `sed`; vacío → error), escribe `APP_INSTANCE` en `.env.instance` (si ya existe con otro valor, sale con código 1 y remite a `rename`) y crea `.env.image` vacío si falta. El alias `dc` usa `--env-file .env.image` y compose falla si el archivo no existe; con `APP_IMAGE_TAG` vacío, `compose.yml` usa el tag `sin-version`;
   - todos los subcomandos, salvo `init` y `--help`, salen con código 1 si falta `.env.instance`;
   - `config`: toma el `flock` y corta si `backend.env` define `POS_COMPANY_NAME`;
-  - descomprime desde stdin en `/srv/pos/config/<sha>.staged/`;
+  - descomprime desde stdin en `/srv/mi-comercio/config/<sha>.staged/`;
   - valida con `docker compose -f <staged>/compose.yml config -q` y con `nginx -t` en un contenedor temporal `nginx:stable-alpine` (plantillas nuevas, volumen `letsencrypt` en solo lectura y `APP_DOMAIN`). Si el certificado ya existe, valida con la plantilla HTTPS activada (regla de T6);
   - si las dos validaciones pasan, renombra la carpeta a `config/<sha>/`; si alguna falla, la borra y sale con código 1.
   - RF: RF-24
   - Hecho cuando: `init "Almacén Don José"` escribe `APP_INSTANCE=almacen-don-jose`, y para una lista de nombres de prueba da lo mismo que `company_slug`. Localmente, `tar -cz -C deploy compose.yml nginx mariadb | deploy/deploy.sh config test` deja `config/test/` con los archivos. Una plantilla de nginx con un error de sintaxis sale con código 1, no deja carpeta y no toca la configuración activa.
   - Nota (2026-12-17): `config` suma validaciones de seguridad, porque corre como root con datos que manda GitHub (RF-19):
     - el tar se revisa **antes** de extraerlo: tope de 5 MB, solo archivos y carpetas comunes (rechaza enlaces simbólicos y duros) y solo rutas de una lista permitida (`compose.yml`, `nginx/templates/*` y `mariadb/*.cnf`), así que rechaza `..` y rutas absolutas;
-    - el `compose.yml` normalizado no puede pedir `privileged`, `network_mode/pid/ipc/uts/userns_mode: host`, `cap_add`, `devices` ni `security_opt`, ni montar rutas del host fuera de `/srv/pos/nginx` y `/srv/pos/mariadb` (por ejemplo `/` o el socket de Docker);
+    - el `compose.yml` normalizado no puede pedir `privileged`, `network_mode/pid/ipc/uts/userns_mode: host`, `cap_add`, `devices` ni `security_opt`, ni montar rutas del host fuera de `/srv/mi-comercio/nginx` y `/srv/mi-comercio/mariadb` (por ejemplo `/` o el socket de Docker);
     - la versión tiene que ser un sha válido.
     Normalización: igual a `company_slug` en 11 nombres en español (acentos, ñ, ü, símbolos). Difiere solo en letras que NFKD no descompone (`Ærø Straße`: bash `aero-strasse`, Python `r-strae`); el primer despliegue detecta esa diferencia (T10). Con certificado, la plantilla HTTPS se valida activa; sin certificado queda `.disabled` y no se evalúa hasta que exista (al activarla, `init-cert.sh` corre `nginx -t` y vuelve atrás si falla).
 
@@ -175,7 +175,7 @@ Estas dudas bloquean algunas tareas:
   - obtiene de la imagen el nombre normalizado (`company_slug(get_company_name())`) y lo compara con `.env.instance`; si difieren, sale con código 1 antes de parar la app, con el mensaje que remite a `rename` (RF-26);
   - guarda el tag anterior (`PREV`);
   - `stop app`;
-  - copia `config/<sha>/` sobre `/srv/pos/`, comparando sumas de verificación para saber qué cambió; si cambió `50-pos.cnf`, reinicia `mariadb` y espera a que esté sana. Regla de T6: la plantilla HTTPS queda activa (`10-https.conf.template`) si existe el certificado, y como `.disabled` si no; el repo siempre la trae como `.disabled`, así que sin esta regla un despliegue apagaría HTTPS;
+  - copia `config/<sha>/` sobre `/srv/mi-comercio/`, comparando sumas de verificación para saber qué cambió; si cambió `50-pos.cnf`, reinicia `mariadb` y espera a que esté sana. Regla de T6: la plantilla HTTPS queda activa (`10-https.conf.template`) si existe el certificado, y como `.disabled` si no; el repo siempre la trae como `.disabled`, así que sin esta regla un despliegue apagaría HTTPS;
   - `run --rm migrate` con el tag nuevo. Si falla, vuelve a aplicar `config/<PREV>/`, levanta `PREV` y sale con código 1;
   - escribe `.env.image` y hace `up -d app`;
   - chequeo de salud con `exec -T app python3`, hasta 30 segundos. Si no responde, sale con código 1;
@@ -236,8 +236,8 @@ Estas dudas bloquean algunas tareas:
   - pasos:
     1. corta si `vars.COMPANY_NAME` está vacía y corre `docker build --build-arg COMPANY_NAME=...`;
     2. configura SSH con `VPS_SSH_KEY` y `VPS_KNOWN_HOSTS`;
-    3. `tar -cz -C deploy compose.yml nginx mariadb | ssh deploy@VPS sudo /srv/pos/bin/deploy.sh config <sha>`;
-    4. `docker save | gzip | ssh deploy@VPS sudo /srv/pos/bin/deploy.sh deploy <sha>`;
+    3. `tar -cz -C deploy compose.yml nginx mariadb | ssh deploy@VPS sudo /srv/mi-comercio/bin/deploy.sh config <sha>`;
+    4. `docker save | gzip | ssh deploy@VPS sudo /srv/mi-comercio/bin/deploy.sh deploy <sha>`;
     5. `curl -fsS` a `/` y a `/api/auth/device` del dominio.
   - RF: RF-13, RF-16, RF-17, RF-18, RF-19, RF-24, RF-26
   - Hecho cuando: el YAML se parsea sin errores, ningún secreto aparece escrito en el archivo (solo `${{ secrets.* }}`) y la clave SSH se escribe en un archivo temporal con permisos 600 sin imprimirse en el log.
@@ -267,7 +267,7 @@ Estas dudas bloquean algunas tareas:
   9. Cambio del PIN de `Administrador`.
   - RF: RF-8, RF-19 (y RNF Documentación)
   - Hecho cuando: los 9 pasos tienen sus comandos exactos y su verificación, no hay ningún secreto real y el alias `dc` está definido al principio.
-  - Nota (2026-12-17): cada comando dice dónde se corre ([tu máquina], [VPS] o [VPS, root]). El alias `dc` lleva `sudo`, porque `/srv/pos` es de root y `operador` no está en el grupo `docker`.
+  - Nota (2026-12-17): cada comando dice dónde se corre ([tu máquina], [VPS] o [VPS, root]). El alias `dc` lleva `sudo`, porque `/srv/mi-comercio` es de root y `operador` no está en el grupo `docker`.
     - Los secretos se generan con `openssl rand -hex`: en hexadecimal, `DB_PASSWORD` entra en `DATABASE_URL` sin escapar, y un Debian mínimo puede no traer `python3`.
     - El paso 2 indica no cerrar la sesión de root hasta probar `operador`, cómo revertir el drop-in de SSH, y copiar `deploy/` a `operador` para volver a correr `provision.sh`.
     - El paso 7 compara la huella de `ssh-keyscan` con la del VPS, exige el mismo valor en `VPS_HOST` y `VPS_KNOWN_HOSTS`, borra la clave privada local, y crea el ruleset después del primer push de la rama (GitHub solo ofrece como obligatorios los checks que ya vio).
@@ -356,7 +356,7 @@ Estas dudas bloquean algunas tareas:
   - `deploy/nginx/templates/10-https.conf.template.disabled`: redirecciones de `/` y de la ruta base sin barra, `location ^~ ${APP_BASE_PATH}/` con `rewrite` y `X-Forwarded-Prefix`, y 404 para el resto;
   - `deploy/deploy.sh config`: valida `APP_BASE_PATH` (`^/[a-z0-9][a-z0-9-]*$`), corta si `backend.env` define `PUBLIC_BASE_URL` y pasa `APP_BASE_PATH` al `nginx -t`.
   - RF: RF-27
-  - Hecho cuando: en una copia de `/srv/pos` en el scratchpad, con un certificado autofirmado en el volumen `letsencrypt` y una imagen construida con T16b y T16c, `deploy.sh config` y `deploy`:
+  - Hecho cuando: en una copia de `/srv/mi-comercio` en el scratchpad, con un certificado autofirmado en el volumen `letsencrypt` y una imagen construida con T16b y T16c, `deploy.sh config` y `deploy`:
     - `https://localhost/` y `https://localhost/mi-comercio` redirigen a `/mi-comercio/`;
     - `/mi-comercio/` sirve la SPA y sus `./assets`;
     - `/mi-comercio/api/auth/device` responde 200;
@@ -387,24 +387,72 @@ Estas dudas bloquean algunas tareas:
     - `README.md` de la raíz con la URL `https://<dominio>/mi-comercio/`; el índice del runbook en el plan suma «Cambio de la ruta base»;
     - YAML parseado; `PUBLIC_BASE_URL` en `deploy/README.md` y `deploy/backend.env.example` solo aparece para explicar que la arma compose y para verificarlo.
 
+- [x] **T16f [INFRA]** Administración como root con contraseña, por ahora (RF-7, decisión del operador del 2026-12-17; deuda técnica DT-1 en `docs/DEUDA-TECNICA.md`):
+  - `provision.sh`: el endurecimiento de SSH y el usuario `operador` pasan a la opción `--ssh-endurecido`. Sin ella, no toca `sshd` ni crea `operador`. `deploy` se crea siempre, con la contraseña bloqueada;
+  - `provision.sh` instala `sudo` si falta: lo necesitan el sudoers de `deploy` y `visudo`;
+  - runbook: entrar como root (convenciones, pasos 2 y 6, y «Qué se actualiza solo»), cambiar la contraseña de DonWeb en el paso 2 y remitir a DT-1;
+  - `docs/README.md`: `DEUDA-TECNICA.md` en el mapa.
+  - RF: RF-7, RF-19
+  - Hecho cuando: en un contenedor Debian con `sshd` y root con contraseña (sin clave):
+    - `provision.sh` termina en 0 sin tocar `sshd_config.d/` ni crear `operador`, y root sigue entrando con su contraseña;
+    - una contraseña incorrecta es rechazada;
+    - `deploy` no entra con contraseña, entra con su clave `restrict` sin terminal, y solo puede correr `deploy.sh` con sudo;
+    - `provision.sh --ssh-endurecido` sin clave en root corta antes de tocar `sshd`, como hasta ahora;
+    - `sudo` queda instalado aunque la imagen no lo traiga.
+  - Hecho el 2026-12-17, en `debian:12` con `openssh-server` (root con contraseña por `50-cloud-init.conf`, sin clave y sin `sudo`), con `systemctl`, swap, zona horaria, firewall y la instalación de `docker-ce` reemplazados:
+    - sin opciones: exit 0, `sudo` instalado, sin `operador`, `deploy` con la contraseña bloqueada (`L`) y el sudoers solo para `deploy.sh`; `sshd_config.d` sin cambios. Una segunda corrida también da 0;
+    - root entra con la contraseña correcta y es rechazado con una incorrecta; `deploy` es rechazado con contraseña; con su clave `restrict` corre `sudo deploy.sh status`, otro `sudo` pide contraseña y no abre terminal («PTY allocation request failed»);
+    - `--ssh-endurecido` con root sin clave: avisa, corta con exit 1 antes de tocar `sshd` y root sigue entrando. Con clave en root y `operador` con contraseña: instala `10-app.conf`, `operador` entra con clave (grupo `sudo`) y root queda rechazado con contraseña y con clave, como en T8;
+    - una opción desconocida corta con error, y `--help` muestra la cabecera;
+    - runbook: convenciones con root, paso 1 sin `ssh-copy-id`, paso 2 con `passwd` primero, subida a `/root/deploy` y verificaciones como root; paso 6 y «Qué se actualiza solo» con `root@<dominio>`.
+
+- [x] **T16g [INFRA]** Renombrar la carpeta del servidor de `/srv/pos` a `/srv/mi-comercio` (pedido del operador, 2026-12-17; no cambia la spec: la ruta es del plan):
+  - reemplazo en `provision.sh`, `deploy.sh`, `init-cert.sh`, el sudoers de `deploy`, `app-certbot-renew.service`, `ci.yml`, `compose.yml`, los `.env.example`, el runbook, el plan, las tareas y la nota de la spec. No cambian el nombre de la imagen (`pos-app`) ni el usuario de la base (`pos`);
+  - en el VPS, donde ya había corrido `provision.sh` con `/srv/pos`: volver a subir `deploy/`, correr `provision.sh` y borrar `/srv/pos`, que solo tenía plantillas vacías.
+  - RF: RF-19, RF-24
+  - Hecho cuando: no queda ninguna mención de `/srv/pos`; el sudoers y la CI apuntan a la misma ruta; en un contenedor, `provision.sh` nuevo sobre el anterior reemplaza el sudoers y la unidad, y `deploy` puede correr `sudo /srv/mi-comercio/bin/deploy.sh` (el comando de la CI) pero no la ruta vieja.
+  - Hecho el 2026-12-17:
+    - 91 reemplazos en 13 archivos; `bash -n` de los tres scripts en verde; ninguna mención restante;
+    - en `debian:12` con `sshd`: el `provision.sh` de `294be62` (`/srv/pos`) y después el nuevo terminan en 0. El sudoers pasa a `/srv/mi-comercio/bin/deploy.sh` y la unidad a `WorkingDirectory=/srv/mi-comercio`. Borrar `/srv/pos` y volver a correr también da 0;
+    - por SSH con la clave `restrict`, `sudo /srv/mi-comercio/bin/deploy.sh status` corre el script real (que avisa que falta `.env.instance`, como corresponde antes de `init`), y `sudo /srv/pos/bin/deploy.sh` pide contraseña. `init-cert.sh` usa la ruta nueva por defecto.
+
+- [x] **T16h [INFRA]** Puerto SSH no estándar (caso límite «SSH en un puerto no estándar»). En el VPS de DonWeb, `sshd` escucha en 22 y 5189 y el firewall del panel solo deja pasar el 5189; el firewall de `provision.sh` solo abría el 22 y dejó afuera al operador (2026-12-17):
+  - `deploy/nftables/app_filter.nft`: los puertos de SSH pasan a `@SSH_PORTS@`, en una regla aparte de la web (80 y 443);
+  - `provision.sh`: detecta los puertos de SSH (`sshd -T`, `ss`, `ssh.socket` activo y la sesión actual de `SSH_CONNECTION`), acepta `--puerto-ssh <N>` (repetible), escribe el archivo final y lo valida con `nft -c` antes de instalarlo. Sin ningún puerto, corta sin tocar el firewall;
+  - CI: variable `VPS_SSH_PORT` (22 si está vacía, corta si no es un número) como `Port` de la configuración SSH;
+  - runbook: `<puerto SSH>` en las convenciones; `ssh -p`, `scp -P` y `ssh-keyscan -p` en todos los comandos; `VPS_SSH_PORT` en el paso 7. `docs/SERVIDOR.md` sin el arreglo manual del 5189.
+  - RF: RF-6, RF-7, RF-19
+  - Hecho cuando: en `debian:12` con `sshd` escuchando en 22 y 5189, `provision.sh` deja `tcp dport { 22, 5189 }` y se sigue entrando por los dos; con `sshd` solo en 5189, la regla es `{ 5189 }`; `--puerto-ssh` suma un puerto; sin ningún puerto detectable, corta y el firewall no cambia; un puerto inválido es rechazado; volver a correrlo no cambia nada. La configuración SSH de la CI, probada contra el contenedor en el 5189 con la salida de `ssh-keyscan -p 5189` en `known_hosts`, entra como `deploy`.
+  - Hecho el 2026-12-18, en `debian:12` con `openssh-server`, `nftables` e `iproute2` (sin systemd: `systemctl` simulado, `ssh.socket` inactivo):
+    - `sshd` en 22 y 5189: regla `{ 22, 5189 }` y la web aparte en `{ 80, 443 }`. Desde afuera del contenedor entran el 22 y el 5189; otro `sshd` en el 2222, fuera de la lista, queda bloqueado. Sin sesión SSH avisa que no puede confirmar el puerto del operador;
+    - volver a correrlo no modifica `/etc/nftables.d/app_filter.nft` y deja una sola tabla;
+    - `sshd` solo en 5189: `dport 5189`. `--puerto-ssh 2222` suma el 2222. Con `SSH_CONNECTION` en el puerto 4422, lo suma y no avisa;
+    - `--puerto-ssh` con 70000, `abc`, 0, vacío o sin valor: corta con el error;
+    - sin `sshd` ni sesión: corta con «no se encontró en qué puerto escucha SSH», y la tabla y el archivo instalados no cambian;
+    - configuración SSH de la CI con `Port 5189`: entra como `deploy` (clave `restrict`); con `VPS_SSH_PORT` vacía usa el 22 y da `Connection timed out`. La validación del paso «Verificar» rechaza `abc` y `51.89`;
+    - OpenSSH también aceptó la huella sin la forma `[host]:puerto`, así que el runbook no la pone como causa de `Host key verification failed`. Lo que sí falla es generarla sin `-p`: con el 22 cerrado, `ssh-keyscan` no devuelve nada.
+  - En el VPS: volver a subir `deploy/` y correr `provision.sh`. Reemplaza el arreglo manual del 5189 por la regla generada (`{ 22, 5189 }`).
+
 ## Fase B — Configuración (usuario)
 
-- [ ] **T17 [INFRA]** Verificar el VPS de DonWeb (Debian o Ubuntu) y su nombre de host `vps-6785810-x.dattaweb.com`, que hace de dominio: no hace falta registrar un dominio ni crear registros DNS. Cargar la clave SSH del operador.
+- [x] **T17 [INFRA]** Verificar el VPS de DonWeb (Debian o Ubuntu) y su nombre de host `vps-6785810-x.dattaweb.com`, que hace de dominio: no hace falta registrar un dominio ni crear registros DNS. Cargar la clave SSH del operador.
   - RF: RF-1 (requisito previo)
-  - Hecho cuando: `dig +short vps-6785810-x.dattaweb.com` devuelve la IP del VPS y `ssh root@<dominio>` (o el usuario inicial que da DonWeb) entra con la clave del operador. El usuario `operador` lo crea `provision.sh` en T18, con las claves de root.
+  - Hecho cuando: `dig +short vps-6785810-x.dattaweb.com` devuelve la IP del VPS y `ssh -p 5189 root@<dominio>` entra (el puerto SSH de DonWeb es el 5189, ver T16h). El usuario `operador` lo crea `provision.sh` en T18, con las claves de root.
+  - Hecho el 2026-12-18: `dig +short` devuelve `201.32.137.64` y el 5189 responde desde afuera; el usuario confirmó la entrada por SSH.
 
-- [ ] **T18 [INFRA]** Copiar `deploy/` al VPS y correr `provision.sh` como root.
+- [x] **T18 [INFRA]** Cambiar la contraseña de root que entregó DonWeb por una larga y aleatoria, copiar `deploy/` al VPS y correr `provision.sh` como root (sin `--ssh-endurecido`: ver DT-1). Si ya había corrido con `/srv/pos` (antes de T16g), volver a correrlo y borrar `/srv/pos`.
   - RF: RF-6, RF-7, RF-9, RF-20
   - Hecho cuando:
     - `docker compose version` responde;
     - `systemctl is-enabled docker` devuelve `enabled`;
     - `timedatectl` muestra `America/Argentina/Buenos_Aires` y `swapon --show` lista 1 GB;
-    - `nft list table inet app_filter` existe;
-    - `ssh operador@<dominio>` entra con clave y `sudo -v` pide su contraseña;
-    - `ssh root@<dominio>` y el login con contraseña son rechazados.
+    - `nft list table inet app_filter` existe y deja entrar al puerto SSH (5189 en DonWeb);
+    - `ssh root@<dominio>` entra con la contraseña nueva y es rechazado con una incorrecta;
+    - `passwd -S deploy` muestra `L` (contraseña bloqueada).
+  - Hecho el 2026-12-18, confirmado por el usuario: contraseña de root nueva, `provision.sh` corrido de nuevo con la versión de T16h y las seis comprobaciones en verde.
 
-- [ ] **T19 [INFRA]** Completar `/srv/pos/.env` y `/srv/pos/backend.env` (permisos 600) siguiendo el paso 3 del runbook, y registrar el callback en Google Cloud. Después:
-  - `sudo /srv/pos/bin/deploy.sh init "<COMPANY_NAME>"`;
+- [x] **T19 [INFRA]** Completar `/srv/mi-comercio/.env` y `/srv/mi-comercio/backend.env` (permisos 600) siguiendo el paso 3 del runbook, y registrar el callback en Google Cloud. Después:
+  - `sudo /srv/mi-comercio/bin/deploy.sh init "<COMPANY_NAME>"`;
   - `dc up -d mariadb nginx`;
   - `init-cert.sh --staging`, y si sale bien, `init-cert.sh` sin `--staging`.
   - RF: RF-1, RF-5, RF-8, RF-23
@@ -414,23 +462,27 @@ Estas dudas bloquean algunas tareas:
     - `.env` tiene `APP_BASE_PATH=/mi-comercio`, y `backend.env` no define `PUBLIC_BASE_URL` (la arma compose);
     - `curl -I https://<dominio>/` redirige a `/mi-comercio/` con un certificado válido de Let's Encrypt (en `/mi-comercio/`, 502 es esperable: la app todavía no está desplegada);
     - el callback `https://<dominio>/mi-comercio/api/auth/google/callback` aparece en la consola de Google.
+  - Hecho el 2026-12-18. Desde afuera: `https://<dominio>/` da 301 a `/mi-comercio/`, `http://<dominio>/` da 301 a https, `/mi-comercio/` da 502 (sin app) y el certificado es de Let's Encrypt de producción (emisor YE1, vence el 2027-03-18). El usuario confirmó los permisos, los valores de los dos archivos y el callback en Google.
+  - `mariadb` no había quedado levantado: se levantó después de T20 con `dc up -d --wait mariadb`. Queda `healthy`, y el usuario de la app (`admin`) entra a `comercio-db`.
 
-- [ ] **T20 [INFRA]** En GitHub:
+- [x] **T20 [INFRA]** En GitHub:
   - generar la clave de despliegue y cargar la pública en `~deploy/.ssh/authorized_keys` del VPS con `restrict`, siguiendo el paso 6 del runbook;
   - crear el entorno `production`, limitado a `main`;
-  - cargar los secretos `VPS_HOST`, `VPS_SSH_KEY` (la privada de esa clave) y `VPS_KNOWN_HOSTS` (`ssh-keyscan <dominio>`);
-  - cargar las variables `APP_DOMAIN` y `COMPANY_NAME` (el mismo texto usado en `deploy.sh init`);
+  - cargar los secretos `VPS_HOST`, `VPS_SSH_KEY` (la privada de esa clave) y `VPS_KNOWN_HOSTS` (`ssh-keyscan -p 5189 <dominio>`);
+  - cargar las variables `APP_DOMAIN`, `COMPANY_NAME` (que normalizado dé el mismo `APP_INSTANCE` de `deploy.sh init`) y `VPS_SSH_PORT` (5189);
   - pushear una rama con los cambios de la fase A (push que dispara el usuario).
   - RF: RF-10, RF-19
-  - Hecho cuando: `ssh -i <clave> deploy@<dominio> sudo /srv/pos/bin/deploy.sh status` responde, `ssh -i <clave> deploy@<dominio> sudo ls /root` es rechazado, `backend` y `frontend` quedan en verde en esa rama, `deploy` aparece omitido y los secretos se ven en el entorno sin su valor.
+  - Hecho cuando: `ssh -p 5189 -i <clave> deploy@<dominio> sudo /srv/mi-comercio/bin/deploy.sh status` responde, `ssh -p 5189 -i <clave> deploy@<dominio> sudo ls /root` es rechazado, `backend` y `frontend` quedan en verde en esa rama, `deploy` aparece omitido y los secretos se ven en el entorno sin su valor.
+  - Hecho el 2026-12-18, confirmado por el usuario: clave de despliegue cargada con `restrict`, entorno `production` limitado a `main`, y los tres secretos y las tres variables cargados. Por SSH con la clave de despliegue, `deploy.sh status` responde (`kiosco-sonia`, sin versión activa) y `sudo -n ls /root` es rechazado. Rama `feat/001-despliegue-vps` pusheada con `backend` y `frontend` en verde.
 
-- [ ] **T21 [INFRA]** Crear el ruleset de `main`:
+- [x] **T21 [INFRA]** Crear el ruleset de `main`:
   - PR obligatorio con `backend` y `frontend` en verde;
   - 0 aprobaciones;
   - bloquea push directo y force push;
   - sin bypass para administradores.
   - RF: RF-11, RF-12
   - Hecho cuando: `git push origin main` con un commit local es rechazado y el PR de T20 muestra los dos checks como obligatorios.
+  - Hecho el 2026-12-18, confirmado por el usuario: ruleset `main` activo, el push directo a `main` es rechazado y el PR de `feat/001-despliegue-vps` muestra `backend` y `frontend` como Required.
 
 ## Fase C — Primer despliegue y verificación
 
@@ -470,8 +522,8 @@ Estas dudas bloquean algunas tareas:
 - [ ] **T26 [INFRA]** Probar operación, seguridad y persistencia:
   - `reboot`: la app vuelve sola (RF-20);
   - el proceso de la app termina (`dc exec app sh -c 'kill 1'`): vuelve sola (RF-21). `docker kill` no sirve para esta prueba, porque Docker lo toma como parada manual;
-  - `nmap <dominio>` desde afuera: solo 22, 80 y 443 (RF-6);
-  - SSH con contraseña o como root: rechazado (RF-7);
+  - `nmap -p 1-65535 <dominio>` desde afuera: solo el puerto SSH (5189), 80 y 443 (RF-6);
+  - SSH como root con una contraseña incorrecta, o como `deploy` con contraseña: rechazado (RF-7);
   - `dc down` y `dc up -d`: se conservan las ventas, los avatares y el certificado (RF-23);
   - `dc run --rm certbot renew --dry-run`: en verde (RF-3).
   - RF: RF-3, RF-6, RF-7, RF-20, RF-21, RF-23
@@ -495,7 +547,7 @@ Estas dudas bloquean algunas tareas:
 | RF-4 | T16c, T23 |
 | RF-5 | T1, T19, T23 |
 | RF-6 | T3, T4, T8, T18, T26 |
-| RF-7 | T8, T18, T26 |
+| RF-7 | T8, T16f, T18, T26 |
 | RF-8 | T14, T19, T23 |
 | RF-9 | T2, T4, T7, T18, T23 |
 | RF-10 | T12, T20, T24 |
@@ -507,12 +559,12 @@ Estas dudas bloquean algunas tareas:
 | RF-16 | T10, T13, T16e, T22 |
 | RF-17 | T10, T13, T25 |
 | RF-18 | T2, T13, T22 |
-| RF-19 | T8, T13, T14, T20 |
+| RF-19 | T8, T13, T14, T16f, T16g, T20 |
 | RF-20 | T4, T7, T18, T26 |
 | RF-21 | T4, T15, T26 |
 | RF-22 | T3, T7, T11, T15, T25 |
 | RF-23 | T4, T5, T19, T26 |
-| RF-24 | T9, T10, T11, T13, T15, T25 |
+| RF-24 | T9, T10, T11, T13, T15, T16g, T25 |
 | RF-25 | T2a, T2b, T4a |
 | RF-26 | T4a, T6, T9, T10, T11, T13, T15, T16a, T19, T20, T25 |
 | RF-27 | T16d, T16e, T19, T22 |
