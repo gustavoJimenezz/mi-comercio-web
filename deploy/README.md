@@ -333,7 +333,7 @@ rm ~/.ssh/pos_deploy ~/.ssh/pos_deploy.pub /tmp/vps_known_hosts
   - **Require status checks to pass**, agregando `backend` y `frontend`.
 
 **Verificación:**
-- En «Environments → production», los tres secretos aparecen sin mostrar su valor, y las dos variables con el suyo.
+- En «Environments → production», los tres secretos aparecen sin mostrar su valor, y las tres variables con el suyo.
 - En la rama pusheada, `backend` y `frontend` quedan en verde, y `deploy` aparece omitido porque no es `main`.
 - Un push directo a `main` es rechazado:
 

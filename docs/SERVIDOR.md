@@ -89,7 +89,7 @@ Por ahora se administra como `root` con contraseña: decisión del operador (spe
 
 | Firewall | Dónde | Qué deja entrar |
 |---|---|---|
-| El del panel de DonWeb | antes del VPS, en la red del proveedor | 5189 (SSH) y 80 (confirmado: Let's Encrypt entró el 2026-12-18); **no** el 22. El 443 falta confirmarlo desde afuera |
+| El del panel de DonWeb | antes del VPS, en la red del proveedor | 5189 (SSH) y 80 (confirmado: Let's Encrypt entró el 2026-12-18); **no** el 22. El 443 también (comprobado desde afuera el 2026-12-18) |
 | El del VPS (`nftables`, tabla `inet app_filter`) | adentro del VPS; lo instala `provision.sh` | los puertos de SSH que detecta `provision.sh` (22 y 5189), 80 y 443 |
 
 Un puerto tiene que estar abierto en **los dos** para llegar al servidor. SSH escucha en el 22 y en el 5189 (Ubuntu 24.04 lo arranca a través de systemd), pero desde afuera solo se llega por el 5189, porque el panel cierra el 22.

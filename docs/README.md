@@ -36,7 +36,7 @@ Constitución → Contexto del agente → Spec → Clarificación → Plan → T
 
 | Spec | Estado |
 |---|---|
-| [`001-despliegue-vps-donweb`](specs/001-despliegue-vps-donweb/spec.md) | En implementación: 27 de 38 tareas hechas (fase A del repositorio completa; faltan las fases B y C, a cargo del usuario) |
+| [`001-despliegue-vps-donweb`](specs/001-despliegue-vps-donweb/spec.md) | En implementación: 30 de 38 tareas hechas (fase A completa; fase B: T17 a T19 hechas, faltan T20 y T21; falta la fase C) |
 
 ## Prompts por fase
 

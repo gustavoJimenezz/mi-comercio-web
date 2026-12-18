@@ -435,11 +435,12 @@ Estas dudas bloquean algunas tareas:
 
 ## Fase B — Configuración (usuario)
 
-- [ ] **T17 [INFRA]** Verificar el VPS de DonWeb (Debian o Ubuntu) y su nombre de host `vps-6785810-x.dattaweb.com`, que hace de dominio: no hace falta registrar un dominio ni crear registros DNS. Cargar la clave SSH del operador.
+- [x] **T17 [INFRA]** Verificar el VPS de DonWeb (Debian o Ubuntu) y su nombre de host `vps-6785810-x.dattaweb.com`, que hace de dominio: no hace falta registrar un dominio ni crear registros DNS. Cargar la clave SSH del operador.
   - RF: RF-1 (requisito previo)
   - Hecho cuando: `dig +short vps-6785810-x.dattaweb.com` devuelve la IP del VPS y `ssh -p 5189 root@<dominio>` entra (el puerto SSH de DonWeb es el 5189, ver T16h). El usuario `operador` lo crea `provision.sh` en T18, con las claves de root.
+  - Hecho el 2026-12-18: `dig +short` devuelve `201.32.137.64` y el 5189 responde desde afuera; el usuario confirmó la entrada por SSH.
 
-- [ ] **T18 [INFRA]** Cambiar la contraseña de root que entregó DonWeb por una larga y aleatoria, copiar `deploy/` al VPS y correr `provision.sh` como root (sin `--ssh-endurecido`: ver DT-1). Si ya había corrido con `/srv/pos` (antes de T16g), volver a correrlo y borrar `/srv/pos`.
+- [x] **T18 [INFRA]** Cambiar la contraseña de root que entregó DonWeb por una larga y aleatoria, copiar `deploy/` al VPS y correr `provision.sh` como root (sin `--ssh-endurecido`: ver DT-1). Si ya había corrido con `/srv/pos` (antes de T16g), volver a correrlo y borrar `/srv/pos`.
   - RF: RF-6, RF-7, RF-9, RF-20
   - Hecho cuando:
     - `docker compose version` responde;
@@ -448,8 +449,9 @@ Estas dudas bloquean algunas tareas:
     - `nft list table inet app_filter` existe y deja entrar al puerto SSH (5189 en DonWeb);
     - `ssh root@<dominio>` entra con la contraseña nueva y es rechazado con una incorrecta;
     - `passwd -S deploy` muestra `L` (contraseña bloqueada).
+  - Hecho el 2026-12-18, confirmado por el usuario: contraseña de root nueva, `provision.sh` corrido de nuevo con la versión de T16h y las seis comprobaciones en verde.
 
-- [ ] **T19 [INFRA]** Completar `/srv/mi-comercio/.env` y `/srv/mi-comercio/backend.env` (permisos 600) siguiendo el paso 3 del runbook, y registrar el callback en Google Cloud. Después:
+- [x] **T19 [INFRA]** Completar `/srv/mi-comercio/.env` y `/srv/mi-comercio/backend.env` (permisos 600) siguiendo el paso 3 del runbook, y registrar el callback en Google Cloud. Después:
   - `sudo /srv/mi-comercio/bin/deploy.sh init "<COMPANY_NAME>"`;
   - `dc up -d mariadb nginx`;
   - `init-cert.sh --staging`, y si sale bien, `init-cert.sh` sin `--staging`.
@@ -460,6 +462,7 @@ Estas dudas bloquean algunas tareas:
     - `.env` tiene `APP_BASE_PATH=/mi-comercio`, y `backend.env` no define `PUBLIC_BASE_URL` (la arma compose);
     - `curl -I https://<dominio>/` redirige a `/mi-comercio/` con un certificado válido de Let's Encrypt (en `/mi-comercio/`, 502 es esperable: la app todavía no está desplegada);
     - el callback `https://<dominio>/mi-comercio/api/auth/google/callback` aparece en la consola de Google.
+  - Hecho el 2026-12-18. Desde afuera: `https://<dominio>/` da 301 a `/mi-comercio/`, `http://<dominio>/` da 301 a https, `/mi-comercio/` da 502 (sin app) y el certificado es de Let's Encrypt de producción (emisor YE1, vence el 2027-03-18). El usuario confirmó los permisos, los valores de los dos archivos y el callback en Google.
 
 - [ ] **T20 [INFRA]** En GitHub:
   - generar la clave de despliegue y cargar la pública en `~deploy/.ssh/authorized_keys` del VPS con `restrict`, siguiendo el paso 6 del runbook;
