@@ -472,6 +472,7 @@ Estas dudas bloquean algunas tareas:
   - pushear una rama con los cambios de la fase A (push que dispara el usuario).
   - RF: RF-10, RF-19
   - Hecho cuando: `ssh -p 5189 -i <clave> deploy@<dominio> sudo /srv/mi-comercio/bin/deploy.sh status` responde, `ssh -p 5189 -i <clave> deploy@<dominio> sudo ls /root` es rechazado, `backend` y `frontend` quedan en verde en esa rama, `deploy` aparece omitido y los secretos se ven en el entorno sin su valor.
+  - Avance al 2026-12-18, confirmado por el usuario: clave de despliegue cargada con `restrict`, entorno `production` limitado a `main`, y los tres secretos y las tres variables cargados. Falta pushear la rama y ver la CI.
 
 - [ ] **T21 [INFRA]** Crear el ruleset de `main`:
   - PR obligatorio con `backend` y `frontend` en verde;
