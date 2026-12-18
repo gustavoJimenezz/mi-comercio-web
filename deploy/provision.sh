@@ -2,7 +2,15 @@
 # Preparación inicial del VPS (spec 001). Se corre como root en un Debian o Ubuntu
 # recién instalado, desde la copia de deploy/ que subió el operador:
 #
-#   sudo bash deploy/provision.sh
+#   sudo bash deploy/provision.sh [--ssh-endurecido]
+#
+# Por ahora el operador administra como root con la contraseña de DonWeb (spec 001,
+# RF-7, decisión del operador del 2026-12-17): sin opciones, el script NO toca la
+# configuración de SSH ni crea el usuario operador. --ssh-endurecido crea operador
+# (sudo con contraseña), le copia las claves de root y deja SSH solo con clave, sin
+# root ni contraseñas. Es la deuda técnica DT-1 (docs/DEUDA-TECNICA.md).
+# El usuario deploy (GitHub) se crea siempre, con la contraseña bloqueada: entra
+# solo con su clave, en los dos modos.
 #
 # Se puede volver a correr sin romper nada: cada paso verifica si ya está hecho.
 # Volver a correrlo es la forma de actualizar lo que NO llega con cada despliegue
@@ -24,6 +32,8 @@ SWAP_SIZE_MB=1024
 SWAPPINESS=10
 OPERATOR_USER="operador"
 DEPLOY_USER="deploy"
+# true con --ssh-endurecido (ver la cabecera).
+HARDEN_SSH=false
 
 log() {
     echo "provision: $*"
@@ -114,7 +124,8 @@ install_packages() {
 
     export DEBIAN_FRONTEND=noninteractive
 
-    local base_pkgs=(ca-certificates curl nftables)
+    # sudo: lo necesitan el sudoers de deploy y visudo, y una imagen mínima puede no traerlo.
+    local base_pkgs=(ca-certificates curl nftables sudo)
     local missing=() pkg
     for pkg in "${base_pkgs[@]}"; do
         pkg_installed "$pkg" || missing+=("$pkg")
@@ -216,7 +227,8 @@ ensure_swap() {
     fi
 }
 
-ensure_users() {
+# operador: solo con --ssh-endurecido (DT-1). Sin la opción se administra como root.
+ensure_operator() {
     # operador: administra el servidor con sudo (pide su contraseña). No va al grupo
     # docker, que equivale a root sin contraseña.
     if ! id -u "$OPERATOR_USER" >/dev/null 2>&1; then
@@ -251,7 +263,9 @@ ensure_users() {
             warn "$OPERATOR_USER no tiene contraseña: correr 'passwd $OPERATOR_USER' para poder usar sudo."
         fi
     fi
+}
 
+ensure_users() {
     # deploy: el usuario que usa GitHub. Fuera del grupo docker (RF-19); solo podrá
     # correr deploy.sh con sudo (parte 2). Sin contraseña: entra solo con su clave.
     if ! id -u "$DEPLOY_USER" >/dev/null 2>&1; then
@@ -346,6 +360,10 @@ configure_firewall() {
 # SSH (RF-7): solo con clave, sin root ni contraseñas, solo operador y deploy.
 # Antes de tocar nada verifica que el operador pueda seguir entrando y usando sudo.
 configure_ssh() {
+    if [[ "$HARDEN_SSH" != true ]]; then
+        log "SSH sin cambios: se sigue administrando como root con contraseña (RF-7). Endurecerlo es la deuda técnica DT-1: provision.sh --ssh-endurecido."
+        return 0
+    fi
     local op_keys
     op_keys="$(home_of "$OPERATOR_USER")/.ssh/authorized_keys"
     [[ -s "$op_keys" ]] \
@@ -420,7 +438,23 @@ clean_apt() {
 
 # --- Principal ----------------------------------------------------------------
 
+usage() {
+    sed -n '2,/^$/s/^# \{0,1\}//p' "$0"
+}
+
+parse_args() {
+    while (($# > 0)); do
+        case "$1" in
+            --ssh-endurecido) HARDEN_SSH=true ;;
+            -h | --help) usage; exit 0 ;;
+            *) die "opción desconocida: $1 (ver --help)" ;;
+        esac
+        shift
+    done
+}
+
 main() {
+    parse_args "$@"
     check_system
 
     # Parte 1: base
@@ -428,6 +462,9 @@ main() {
     configure_docker_daemon
     set_timezone
     ensure_swap
+    if [[ "$HARDEN_SSH" == true ]]; then
+        ensure_operator
+    fi
     ensure_users
     install_app_dir
 

@@ -192,16 +192,17 @@ nginx renderiza las plantillas `*.template` con `envsubst` al arrancar.
 Se corre una vez como root en un Debian o Ubuntu recién instalado. Se puede volver a correr sin romper nada y aborta ante cualquier error (`set -euo pipefail`).
 
 **Parte 1: base**
-- Instala Docker Engine y el plugin de compose desde el repositorio oficial de Docker, más `nftables` y `curl`. Habilita `docker.service`, que arranca al bootear (RF-20).
+- Instala Docker Engine y el plugin de compose desde el repositorio oficial de Docker, más `nftables`, `curl` y `sudo` (lo necesita el sudoers de `deploy`; una imagen mínima de Debian puede no traerlo). Habilita `docker.service`, que arranca al bootear (RF-20).
 - Copia `deploy/docker/daemon.json` a `/etc/docker/`: `log-driver: json-file`, `max-size: 10m`, `max-file: 3` (RF-22).
 - Pone la zona horaria del host en `America/Argentina/Buenos_Aires` (RF-9; la usan los temporizadores y los logs del host).
 - Crea un swap de 1 GB con `vm.swappiness=10`.
-- Crea los usuarios `operador` (con sudo) y `deploy` (**fuera del grupo `docker`**, que equivale a root), con `~/.ssh` en 700 y `authorized_keys` en 600, vacío. La clave pública de `deploy` la carga el operador siguiendo el runbook.
+- Crea el usuario `deploy` (**fuera del grupo `docker`**, que equivale a root, y con la contraseña bloqueada), con `~/.ssh` en 700 y `authorized_keys` en 600, vacío. La clave pública de `deploy` la carga el operador siguiendo el runbook.
+- Con `--ssh-endurecido` crea además `operador` (con sudo y contraseña) y le copia las claves de root. Sin la opción, el operador administra como root (RF-7, DT-1).
 - Crea `/srv/pos` con sus subcarpetas, copia la configuración e instala `deploy.sh` en `/srv/pos/bin/`, con dueño root y permisos 755.
 
 **Parte 2: seguridad y servicios**
 - **Firewall (RF-6):** nftables en una tabla propia `inet app_filter` (`deploy/nftables/app_filter.nft`), **sin `flush ruleset`** para no borrar las reglas que crea Docker. Solo deja entrar a 22, 80 y 443, conexiones establecidas, loopback e ICMP (imprescindible en IPv6). La carga `app-firewall.service` al bootear, ordenado después de `nftables.service`, cuya configuración por defecto vacía todo el ruleset. Aunque el firewall falle, ni MariaDB ni la app publican puertos.
-- **SSH (RF-7):** `deploy/ssh/10-app.conf` en `sshd_config.d/`: `PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitRootLogin no` y `AllowUsers operador deploy`. El prefijo `10-` le gana a `50-cloud-init.conf`. Antes de tocar nada verifica que `operador` tenga una clave y contraseña; valida con `sshd -t` y confirma los valores efectivos con `sshd -T`.
+- **SSH (RF-7):** por ahora **no se toca**: el operador administra como root con la contraseña de DonWeb (decisión del operador del 2026-12-17; deuda técnica DT-1 en `docs/DEUDA-TECNICA.md`). `deploy` no puede entrar con contraseña porque la tiene bloqueada (`passwd -l`): solo con su clave `restrict`. El endurecimiento queda implementado detrás de `provision.sh --ssh-endurecido`: `deploy/ssh/10-app.conf` en `sshd_config.d/`: `PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitRootLogin no` y `AllowUsers operador deploy`. El prefijo `10-` le gana a `50-cloud-init.conf`. Antes de tocar nada verifica que `operador` tenga una clave y contraseña; valida con `sshd -t` y confirma los valores efectivos con `sshd -T`.
 - **sudoers (RF-19):** `deploy ALL=(root) NOPASSWD: /srv/pos/bin/deploy.sh`, sin ningún otro permiso.
 - Instala y habilita `app-certbot-renew.timer`.
 - Corre `apt-get clean`.
@@ -342,7 +343,8 @@ Un ruleset de GitHub sobre `main`, configurado a mano y documentado en el runboo
 16. Cambio de nombre del cliente: `COMPANY_NAME`, `deploy.sh rename` y borrado de los volúmenes viejos (RF-26).
 
 **Otros:**
-- `docs/README.md`: agregar `deploy/` al mapa y `[INFRA]` a los prompts por fase.
+- `docs/README.md`: agregar `deploy/` y `DEUDA-TECNICA.md` al mapa, y `[INFRA]` a los prompts por fase.
+- `docs/DEUDA-TECNICA.md`: DT-1, endurecer el acceso SSH (RF-7).
 - `README.md` de la raíz: una línea que remita a `deploy/README.md`.
 
 ## Decisiones técnicas
@@ -367,11 +369,13 @@ Un ruleset de GitHub sobre `main`, configurado a mano y documentado en el runboo
 | Repositorio oficial de Docker | Paquetes `docker.io` de la distro | Versión al día de compose v2 en cualquier distro. |
 | `deploy` fuera del grupo `docker` y solo `deploy.sh` por sudo | `deploy` dentro del grupo `docker` | El grupo `docker` equivale a root. Así el acceso de GitHub queda limitado a desplegar (RF-19). |
 | Sincronizar `deploy/` (compose, nginx, MariaDB) en cada despliegue, validando antes de aplicar | Copiar la configuración a mano o hacer `git pull` en el VPS | A mano es fácil olvidarse y el VPS queda distinto del repo. `git pull` necesita credenciales del repo en el VPS. Validar antes evita que una plantilla rota tire abajo el sitio (RF-24). |
+| Administrar como root con contraseña, por ahora | SSH solo con clave desde el primer día | Decisión del operador (RF-7). El endurecimiento ya está hecho y probado detrás de `--ssh-endurecido`, y queda como deuda técnica DT-1. El acceso de GitHub no cambia: solo con clave y solo `deploy.sh`. |
 | `deploy.sh` y el aprovisionamiento fuera de la sincronización | Sincronizar también `deploy.sh` y la configuración del host | `deploy.sh` corre como root. Si GitHub pudiera reemplazarlo, una credencial filtrada daría control total del servidor (RF-19). |
 | nftables en una tabla propia | `flush ruleset` o ufw | `flush ruleset` borra las reglas de Docker y rompe la red de los contenedores. Además, ni la base ni la app publican puertos, así que no dependen del firewall. |
 
 ## Riesgos y dudas
 
+- **Root con contraseña (DT-1).** Es lo primero que prueban los ataques automáticos. Mitigación mientras tanto: el runbook pide cambiar la contraseña de DonWeb por una larga y aleatoria.
 - **Memoria.** Estimación: sistema 150 + Docker 100 + MariaDB 220 + app 120 + nginx 10 ≈ 600 MB. Entra en 1 GB con el swap y MariaDB ajustada, pero un `docker load` durante la venta suma presión. Se acepta el riesgo por el corte breve de cada despliegue.
 - **Venta duplicada.** La API no tiene clave de idempotencia. Una venta confirmada justo durante el corte podría duplicarse al reintentar. Es un riesgo residual, aceptado en la spec.
 - **Vuelta atrás con migraciones.** Un downgrade puede borrar datos y no hay respaldos. El runbook lo advierte.
@@ -390,7 +394,7 @@ Un ruleset de GitHub sobre `main`, configurado a mano y documentado en el runboo
 | RF-4 | FE | FastAPI sirve `dist/` y `httpClient` usa `api` relativa | Recorrido manual en `https://<dominio>/mi-comercio/` |
 | RF-5 | BE | `load_auth_config` + `backend.env` | `test_auth_config.py` + cookies `Secure` en el navegador |
 | RF-6 | INFRA | Sin `ports` en `mariadb` ni `app`, nftables | `nmap <dominio>`: solo 22, 80 y 443 |
-| RF-7 | INFRA | `sshd` solo con clave, sin root | Contraseña y root rechazados |
+| RF-7 | INFRA | `deploy` con la contraseña bloqueada y clave `restrict`; root con contraseña nueva (DT-1) | Una contraseña incorrecta es rechazada; `deploy` no entra con contraseña ni abre terminal |
 | RF-8 | INFRA | Runbook: secretos nuevos y cambio de PIN | PIN `1234` rechazado, `SECRET_KEY` distinta de la de desarrollo |
 | RF-9 | INFRA | `tzdata` + `TZ` en la imagen, en compose y en el host | Una venta de prueba muestra la hora de Argentina |
 | RF-10 | INFRA | Jobs `backend` y `frontend` | Push a una rama: checks visibles |

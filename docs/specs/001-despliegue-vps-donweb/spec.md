@@ -26,7 +26,7 @@ Etiquetas: `[BE]` backend, `[FE]` frontend, `[INFRA]` servidor, despliegue y CI/
 
 ### Seguridad del servidor
 - RF-6 [INFRA]: EL SISTEMA no expondrá a Internet la base de datos ni ningún puerto que no sea web (HTTP/HTTPS) o de administración remota.
-- RF-7 [INFRA]: SI alguien intenta administrar el servidor sin credenciales válidas, ENTONCES EL SISTEMA rechazará el acceso. La administración remota no se hace con contraseña de root.
+- RF-7 [INFRA]: SI alguien intenta administrar el servidor sin credenciales válidas, ENTONCES EL SISTEMA rechazará el acceso. Por ahora el operador administra como root con la contraseña que entregó DonWeb (decisión del operador, 2026-12-17). El acceso de GitHub (despliegues) es solo con clave y no puede usar contraseña.
 - RF-8 [INFRA]: Antes de habilitar el uso del comercio, EL SISTEMA no tendrá ningún usuario con el PIN por defecto (`1234`) ni secretos de desarrollo (`SECRET_KEY`, contraseñas de base) reutilizados en producción.
 
 ### Hora
@@ -125,6 +125,7 @@ Etiquetas: `[BE]` backend, `[FE]` frontend, `[INFRA]` servidor, despliegue y CI/
 - Migrar datos del entorno de desarrollo a producción.
 - Cambios de funcionalidad del POS, salvo el nombre del comercio configurable (RF-25, RF-26) y la ruta base (RF-27 a RF-29).
 - Aplicar automáticamente un cambio de nombre del cliente durante el despliegue: lo aplica el operador (RF-26).
+- Endurecer el acceso SSH del operador (solo con clave, sin root, bloqueo de IPs tras intentos fallidos): queda para una spec futura de seguridad.
 
 ## Criterios de finalización
 - Cada RF `[INFRA]` tiene su verificación manual sobre el VPS o en GitHub aprobada: acceso por HTTPS, redirección desde HTTP, puertos cerrados y hora de Argentina en una venta de prueba.

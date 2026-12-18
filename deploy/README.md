@@ -14,13 +14,13 @@ Una vez configurado, el despliegue es automático. Cada merge a `main` con la CI
 - `<COMPANY_NAME>`: el nombre del comercio tal como se muestra, por ejemplo `Almacén Don José`. Tiene que ser **el mismo texto** en la variable `COMPANY_NAME` de GitHub y en `deploy.sh init`.
 - Cada bloque de comandos dice dónde se corre:
   - **[tu máquina]**: la computadora del operador, con el repositorio clonado;
-  - **[VPS]**: una sesión SSH como `operador`;
-  - **[VPS, root]**: solo antes de terminar el paso 2, cuando todavía se entra como root.
+  - **[VPS]**: una sesión SSH como `root` (`ssh root@<dominio>`, con su contraseña).
+- **Por ahora se administra como root con contraseña** (spec 001, RF-7, decisión del operador). Endurecer SSH (entrar como `operador` con clave, sin root ni contraseñas) es la deuda técnica DT-1 de [`docs/DEUDA-TECNICA.md`](../docs/DEUDA-TECNICA.md). Los comandos del VPS llevan `sudo` para que sigan sirviendo cuando se resuelva: como root no hace falta, pero funciona igual.
 - Ningún valor de este documento es un secreto real. Los secretos se generan en el momento y viven solo en el VPS o en GitHub.
 
 ### Alias `dc`
 
-Todos los comandos de Docker Compose del VPS usan los mismos archivos. `/srv/pos` es de root, por eso van con `sudo`. Definir el alias una vez, en el VPS, como `operador`, después del paso 2:
+Todos los comandos de Docker Compose del VPS usan los mismos archivos. `/srv/pos` es de root, por eso van con `sudo`. Definir el alias una vez, en el VPS, después del paso 2:
 
 ```bash
 # [VPS]
@@ -52,12 +52,7 @@ Los pasos van en orden. Cada uno termina con su verificación: no pasar al sigui
 
 ### 1. VPS y dominio
 
-1. Contratar el VPS: Debian 12 o Ubuntu 24.04, 1 GB de RAM como mínimo. Al crearlo, cargar tu clave SSH pública. Si el panel solo da una contraseña de root, entrar una vez con ella y agregar la clave:
-
-   ```bash
-   # [tu máquina]
-   ssh-copy-id root@<IP>
-   ```
+1. Contratar el VPS: Debian 12 o Ubuntu 24.04, 1 GB de RAM como mínimo. DonWeb entrega la contraseña de root: con ella se administra por ahora (ver «Convenciones»).
 
 2. Anotar el nombre de host que DonWeb le asignó al VPS (en el panel, por ejemplo `vps-6785810-x.dattaweb.com`): es el `<dominio>`. Ya resuelve a `<IP>`, así que no hace falta registrar un dominio ni crear registros DNS.
    - Let's Encrypt cuenta el cupo semanal de certificados nuevos por dominio registrado, y `dattaweb.com` lo comparten todos los clientes de DonWeb. Si el paso 5 falla con «too many certificates», reintentar unos días después. Las renovaciones no gastan ese cupo.
@@ -68,49 +63,51 @@ Los pasos van en orden. Cada uno termina con su verificación: no pasar al sigui
 ```bash
 # [tu máquina]
 dig +short <dominio>          # devuelve <IP>
-ssh root@<IP> true && echo ok # entra con la clave, sin pedir contraseña
+ssh root@<dominio> true && echo ok   # pide la contraseña de root y entra
 ```
 
 ### 2. Preparar el servidor: `provision.sh`
 
-`provision.sh` instala Docker, fija la zona horaria, crea el swap y los usuarios `operador` y `deploy`, arma `/srv/pos`, activa el firewall y el temporizador de renovación de certificados, y cierra SSH: sin root y sin contraseñas.
+`provision.sh` instala Docker y `sudo`, fija la zona horaria, crea el swap y el usuario `deploy` (el de GitHub), arma `/srv/pos` y activa el firewall y el temporizador de renovación de certificados. Por ahora **no toca SSH**: root sigue entrando con contraseña (DT-1).
+
+Primero, cambiar la contraseña de root que entregó DonWeb: probablemente llegó por mail o figura en el panel. La nueva tiene que ser larga y aleatoria (por ejemplo, 24 caracteres generados por un gestor de contraseñas), porque los ataques automáticos prueban contraseñas de root todo el tiempo. Guardarla en el gestor de contraseñas.
 
 ```bash
-# [tu máquina], desde la raíz del repositorio
-scp -r deploy root@<IP>:/root/deploy
-ssh -t root@<IP> 'bash /root/deploy/provision.sh'
+# [VPS]
+passwd
 ```
 
-- Pide la contraseña de `operador`, que es la que va a pedir `sudo`. Guardarla en un gestor de contraseñas.
-- `operador` recibe las claves SSH de root.
-- Al terminar, root ya no puede entrar por SSH. **No cerrar esa sesión** hasta comprobar en otra terminal que `operador` entra y puede usar `sudo`. Si algo falla, desde la sesión abierta se revierte con `rm /etc/ssh/sshd_config.d/10-app.conf && systemctl reload ssh`.
-
-Copiar la carpeta a `operador`: con ella se vuelve a correr `provision.sh` cuando cambia algo que no llega con los despliegues (ver la parte 2).
+Después, subir la carpeta `deploy/` del repositorio a `/root/deploy` y correr el script:
 
 ```bash
-# [VPS, root], en la sesión que quedó abierta
-cp -r /root/deploy /home/operador/deploy && chown -R operador:operador /home/operador/deploy
+# [tu máquina], desde la raíz del repositorio (main actualizado)
+ssh root@<dominio> 'rm -rf /root/deploy'      # por si quedó de un intento anterior
+scp -r deploy root@<dominio>:/root/deploy
+ssh root@<dominio> 'bash /root/deploy/provision.sh'
 ```
 
-**Verificación:** desde otra terminal.
+Termina con `provision: listo.`. La carpeta queda en `/root/deploy`: con ella se vuelve a correr `provision.sh` cuando cambia algo que no llega con los despliegues (ver la parte 2).
+
+**Verificación:**
 
 ```bash
 # [tu máquina]
-ssh operador@<dominio>
+ssh root@<dominio>                           # entra con la contraseña nueva
 # [VPS]
-sudo -v && echo "sudo ok"                    # pide la contraseña de operador
+command -v sudo                              # /usr/bin/sudo
 docker compose version                       # responde con la versión del plugin
 systemctl is-enabled docker                  # enabled
 timedatectl | grep "Time zone"               # America/Argentina/Buenos_Aires
 swapon --show                                # /swapfile de 1G
 sudo nft list table inet app_filter          # policy drop, con entrada a 22, 80 y 443
 systemctl list-timers app-certbot-renew.timer
+passwd -S deploy                             # «deploy L …»: sin contraseña, entra solo con su clave
+sudo -l -U deploy | tail -1                  # (root) NOPASSWD: /srv/pos/bin/deploy.sh
 # [tu máquina]
-ssh root@<dominio> true                      # rechazado: Permission denied
-ssh -o PubkeyAuthentication=no operador@<dominio> true   # rechazado: sin contraseñas
+ssh -o PreferredAuthentications=password root@<dominio> true   # con una contraseña incorrecta: Permission denied
 ```
 
-Recién entonces cerrar la sesión de root y definir el alias `dc` (ver «Antes de empezar»).
+Después, definir el alias `dc` (ver «Antes de empezar»).
 
 ### 3. Secretos y nombre del comercio
 
@@ -246,7 +243,7 @@ Generar la clave **sin contraseña**, porque la usa GitHub sin intervención:
 ```bash
 # [tu máquina]
 ssh-keygen -t ed25519 -N '' -C 'github-deploy' -f ~/.ssh/pos_deploy
-scp ~/.ssh/pos_deploy.pub operador@<dominio>:
+scp ~/.ssh/pos_deploy.pub root@<dominio>:
 ```
 
 Cargar la clave pública:
@@ -565,18 +562,18 @@ Para aplicar un cambio de la columna derecha, después de mergearlo:
 
 ```bash
 # [tu máquina], desde la raíz del repositorio actualizado (git pull de main)
-scp -r deploy operador@<dominio>:~/
-# [VPS]
-sudo bash ~/deploy/provision.sh
+ssh root@<dominio> 'rm -rf /root/deploy'
+scp -r deploy root@<dominio>:/root/deploy
+ssh root@<dominio> 'bash /root/deploy/provision.sh'
 ```
 
-`provision.sh` se puede volver a correr: solo cambia lo que difiere. Si cambia la configuración de SSH, aplican las mismas precauciones del paso 2: no cerrar la sesión hasta probar en otra terminal.
+`provision.sh` se puede volver a correr: solo cambia lo que difiere. Con `--ssh-endurecido` además deja SSH solo con clave y sin root (DT-1): antes de usarlo, cargar una clave en `/root/.ssh/authorized_keys`, y no cerrar la sesión hasta probar en otra terminal que `operador` entra y puede usar `sudo`.
 
 **Verificación:**
 
 ```bash
 # [VPS]
-sudo cmp ~/deploy/deploy.sh /srv/pos/bin/deploy.sh && echo "deploy.sh al día"
+sudo cmp /root/deploy/deploy.sh /srv/pos/bin/deploy.sh && echo "deploy.sh al día"
 sudo nft list table inet app_filter      # si cambió el firewall
 systemctl list-timers app-certbot-renew.timer
 ```

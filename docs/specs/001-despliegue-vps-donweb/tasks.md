@@ -6,7 +6,7 @@ Cada tarea dura menos de 30 minutos. Están ordenadas por dependencia: una tarea
 
 | Fase | Tareas | Quién | Qué |
 |---|---|---|---|
-| A — Repositorio | T1–T16 (incluye T2a, T2b, T4a, T16a y la ruta base T16b–T16e) | El agente | Archivos del repositorio. El backend va primero (constitución §4). |
+| A — Repositorio | T1–T16 (incluye T2a, T2b, T4a, T16a, la ruta base T16b–T16e y T16f) | El agente | Archivos del repositorio. El backend va primero (constitución §4). |
 | B — Configuración | T17–T21 | El usuario, con el runbook | DonWeb, el VPS y GitHub. El agente no tiene acceso al VPS ni a la configuración de GitHub. |
 | C — Verificación | T22–T27 | El usuario, con el agente | Primer despliegue y verificación de los RF sobre el servidor. |
 
@@ -387,21 +387,40 @@ Estas dudas bloquean algunas tareas:
     - `README.md` de la raíz con la URL `https://<dominio>/mi-comercio/`; el índice del runbook en el plan suma «Cambio de la ruta base»;
     - YAML parseado; `PUBLIC_BASE_URL` en `deploy/README.md` y `deploy/backend.env.example` solo aparece para explicar que la arma compose y para verificarlo.
 
+- [x] **T16f [INFRA]** Administración como root con contraseña, por ahora (RF-7, decisión del operador del 2026-12-17; deuda técnica DT-1 en `docs/DEUDA-TECNICA.md`):
+  - `provision.sh`: el endurecimiento de SSH y el usuario `operador` pasan a la opción `--ssh-endurecido`. Sin ella, no toca `sshd` ni crea `operador`. `deploy` se crea siempre, con la contraseña bloqueada;
+  - `provision.sh` instala `sudo` si falta: lo necesitan el sudoers de `deploy` y `visudo`;
+  - runbook: entrar como root (convenciones, pasos 2 y 6, y «Qué se actualiza solo»), cambiar la contraseña de DonWeb en el paso 2 y remitir a DT-1;
+  - `docs/README.md`: `DEUDA-TECNICA.md` en el mapa.
+  - RF: RF-7, RF-19
+  - Hecho cuando: en un contenedor Debian con `sshd` y root con contraseña (sin clave):
+    - `provision.sh` termina en 0 sin tocar `sshd_config.d/` ni crear `operador`, y root sigue entrando con su contraseña;
+    - una contraseña incorrecta es rechazada;
+    - `deploy` no entra con contraseña, entra con su clave `restrict` sin terminal, y solo puede correr `deploy.sh` con sudo;
+    - `provision.sh --ssh-endurecido` sin clave en root corta antes de tocar `sshd`, como hasta ahora;
+    - `sudo` queda instalado aunque la imagen no lo traiga.
+  - Hecho el 2026-12-17, en `debian:12` con `openssh-server` (root con contraseña por `50-cloud-init.conf`, sin clave y sin `sudo`), con `systemctl`, swap, zona horaria, firewall y la instalación de `docker-ce` reemplazados:
+    - sin opciones: exit 0, `sudo` instalado, sin `operador`, `deploy` con la contraseña bloqueada (`L`) y el sudoers solo para `deploy.sh`; `sshd_config.d` sin cambios. Una segunda corrida también da 0;
+    - root entra con la contraseña correcta y es rechazado con una incorrecta; `deploy` es rechazado con contraseña; con su clave `restrict` corre `sudo deploy.sh status`, otro `sudo` pide contraseña y no abre terminal («PTY allocation request failed»);
+    - `--ssh-endurecido` con root sin clave: avisa, corta con exit 1 antes de tocar `sshd` y root sigue entrando. Con clave en root y `operador` con contraseña: instala `10-app.conf`, `operador` entra con clave (grupo `sudo`) y root queda rechazado con contraseña y con clave, como en T8;
+    - una opción desconocida corta con error, y `--help` muestra la cabecera;
+    - runbook: convenciones con root, paso 1 sin `ssh-copy-id`, paso 2 con `passwd` primero, subida a `/root/deploy` y verificaciones como root; paso 6 y «Qué se actualiza solo» con `root@<dominio>`.
+
 ## Fase B — Configuración (usuario)
 
 - [ ] **T17 [INFRA]** Verificar el VPS de DonWeb (Debian o Ubuntu) y su nombre de host `vps-6785810-x.dattaweb.com`, que hace de dominio: no hace falta registrar un dominio ni crear registros DNS. Cargar la clave SSH del operador.
   - RF: RF-1 (requisito previo)
   - Hecho cuando: `dig +short vps-6785810-x.dattaweb.com` devuelve la IP del VPS y `ssh root@<dominio>` (o el usuario inicial que da DonWeb) entra con la clave del operador. El usuario `operador` lo crea `provision.sh` en T18, con las claves de root.
 
-- [ ] **T18 [INFRA]** Copiar `deploy/` al VPS y correr `provision.sh` como root.
+- [ ] **T18 [INFRA]** Cambiar la contraseña de root que entregó DonWeb por una larga y aleatoria, copiar `deploy/` al VPS y correr `provision.sh` como root (sin `--ssh-endurecido`: ver DT-1).
   - RF: RF-6, RF-7, RF-9, RF-20
   - Hecho cuando:
     - `docker compose version` responde;
     - `systemctl is-enabled docker` devuelve `enabled`;
     - `timedatectl` muestra `America/Argentina/Buenos_Aires` y `swapon --show` lista 1 GB;
     - `nft list table inet app_filter` existe;
-    - `ssh operador@<dominio>` entra con clave y `sudo -v` pide su contraseña;
-    - `ssh root@<dominio>` y el login con contraseña son rechazados.
+    - `ssh root@<dominio>` entra con la contraseña nueva y es rechazado con una incorrecta;
+    - `passwd -S deploy` muestra `L` (contraseña bloqueada).
 
 - [ ] **T19 [INFRA]** Completar `/srv/pos/.env` y `/srv/pos/backend.env` (permisos 600) siguiendo el paso 3 del runbook, y registrar el callback en Google Cloud. Después:
   - `sudo /srv/pos/bin/deploy.sh init "<COMPANY_NAME>"`;
@@ -471,7 +490,7 @@ Estas dudas bloquean algunas tareas:
   - `reboot`: la app vuelve sola (RF-20);
   - el proceso de la app termina (`dc exec app sh -c 'kill 1'`): vuelve sola (RF-21). `docker kill` no sirve para esta prueba, porque Docker lo toma como parada manual;
   - `nmap <dominio>` desde afuera: solo 22, 80 y 443 (RF-6);
-  - SSH con contraseña o como root: rechazado (RF-7);
+  - SSH como root con una contraseña incorrecta, o como `deploy` con contraseña: rechazado (RF-7);
   - `dc down` y `dc up -d`: se conservan las ventas, los avatares y el certificado (RF-23);
   - `dc run --rm certbot renew --dry-run`: en verde (RF-3).
   - RF: RF-3, RF-6, RF-7, RF-20, RF-21, RF-23
@@ -495,7 +514,7 @@ Estas dudas bloquean algunas tareas:
 | RF-4 | T16c, T23 |
 | RF-5 | T1, T19, T23 |
 | RF-6 | T3, T4, T8, T18, T26 |
-| RF-7 | T8, T18, T26 |
+| RF-7 | T8, T16f, T18, T26 |
 | RF-8 | T14, T19, T23 |
 | RF-9 | T2, T4, T7, T18, T23 |
 | RF-10 | T12, T20, T24 |
@@ -507,7 +526,7 @@ Estas dudas bloquean algunas tareas:
 | RF-16 | T10, T13, T16e, T22 |
 | RF-17 | T10, T13, T25 |
 | RF-18 | T2, T13, T22 |
-| RF-19 | T8, T13, T14, T20 |
+| RF-19 | T8, T13, T14, T16f, T20 |
 | RF-20 | T4, T7, T18, T26 |
 | RF-21 | T4, T15, T26 |
 | RF-22 | T3, T7, T11, T15, T25 |
