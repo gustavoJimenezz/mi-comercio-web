@@ -20,6 +20,7 @@ import uvicorn
 from dotenv import load_dotenv
 
 from infrastructure.web.logging_config import setup_logging
+from infrastructure.web.security import base_path_from_url
 
 _BACKEND_DIR = Path(__file__).resolve().parent
 
@@ -38,6 +39,9 @@ def main() -> None:
     reload = os.environ.get("POS_RELOAD", "false").lower() == "true"
     # uvicorn ignora workers > 1 cuando reload está activo.
     workers = 1 if reload else int(os.environ.get("POS_WORKERS", "1"))
+    # Ruta base del despliegue (spec 001, RF-28): nginx se la quita a cada
+    # pedido; uvicorn la informa para que /api/docs pida <ruta base>/openapi.json.
+    root_path = base_path_from_url(os.environ.get("PUBLIC_BASE_URL", ""))
 
     uvicorn.run(
         "infrastructure.web.app:create_app",
@@ -49,6 +53,7 @@ def main() -> None:
         # Vigilar solo backend/, se lance desde donde se lance.
         reload_dirs=[str(_BACKEND_DIR)] if reload else None,
         log_config=None,    # usamos nuestro propio logging configurado arriba
+        root_path=root_path,
     )
 
 

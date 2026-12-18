@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from authlib.integrations.starlette_client import OAuth
 from fastapi import Response
@@ -40,6 +41,7 @@ class AuthConfig:
         google_client_secret: Client secret de ese cliente.
         allowed_emails: Cuentas Google que pueden autorizar equipos.
         public_base_url: URL pública de la app (sin barra final), base del redirect.
+            Puede incluir una ruta base: ``https://<dominio>/mi-comercio``.
         cookie_secure: Si las cookies llevan la bandera ``Secure`` (solo HTTPS).
     """
 
@@ -54,6 +56,32 @@ class AuthConfig:
     def google_redirect_uri(self) -> str:
         """URI de retorno a registrar en Google Cloud."""
         return f"{self.public_base_url}/api/auth/google/callback"
+
+    @property
+    def base_path(self) -> str:
+        """Ruta base del despliegue (spec 001, RF-28): ``/mi-comercio``, o ``""`` en la raíz."""
+        return base_path_from_url(self.public_base_url)
+
+    @property
+    def cookie_path(self) -> str:
+        """``Path`` de las cookies: la ruta base, o ``/`` en la raíz."""
+        return self.base_path or "/"
+
+
+def base_path_from_url(url: str) -> str:
+    """Extrae la ruta base de una URL pública.
+
+    nginx le quita la ruta base a cada pedido antes de pasarlo a la app, así
+    que el backend solo la usa en lo que devuelve al navegador: cookies,
+    redirecciones y URLs de imágenes.
+
+    Args:
+        url: URL pública, por ejemplo ``https://<dominio>/mi-comercio/``.
+
+    Returns:
+        La ruta sin barra final (``/mi-comercio``), o ``""`` si no tiene.
+    """
+    return urlsplit(url.strip()).path.rstrip("/")
 
 
 def _required_env(name: str) -> str:
@@ -133,7 +161,7 @@ def set_device_cookie(response: Response, token: str, config: AuthConfig) -> Non
     Args:
         response: Respuesta HTTP.
         token: Token en claro del equipo.
-        config: Configuración (bandera ``Secure``).
+        config: Configuración (bandera ``Secure`` y ruta base).
     """
     response.set_cookie(
         DEVICE_COOKIE,
@@ -142,7 +170,7 @@ def set_device_cookie(response: Response, token: str, config: AuthConfig) -> Non
         httponly=True,
         secure=config.cookie_secure,
         samesite="lax",
-        path="/",
+        path=config.cookie_path,
     )
 
 
@@ -154,7 +182,7 @@ def set_session_cookie(response: Response, token: str, config: AuthConfig) -> No
     Args:
         response: Respuesta HTTP.
         token: Token en claro de la sesión.
-        config: Configuración (bandera ``Secure``).
+        config: Configuración (bandera ``Secure`` y ruta base).
     """
     response.set_cookie(
         SESSION_COOKIE,
@@ -162,7 +190,7 @@ def set_session_cookie(response: Response, token: str, config: AuthConfig) -> No
         httponly=True,
         secure=config.cookie_secure,
         samesite="lax",
-        path="/",
+        path=config.cookie_path,
     )
 
 
@@ -172,6 +200,6 @@ def clear_cookie(response: Response, name: str, config: AuthConfig) -> None:
     Args:
         response: Respuesta HTTP.
         name: Nombre de la cookie.
-        config: Configuración (bandera ``Secure``).
+        config: Configuración (bandera ``Secure`` y ruta base).
     """
-    response.delete_cookie(name, path="/", secure=config.cookie_secure, httponly=True, samesite="lax")
+    response.delete_cookie(name, path=config.cookie_path, secure=config.cookie_secure, httponly=True, samesite="lax")

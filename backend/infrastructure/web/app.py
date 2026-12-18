@@ -143,6 +143,7 @@ def create_app() -> FastAPI:
         secret_key=auth_config.secret_key,
         session_cookie=OAUTH_STATE_COOKIE,
         max_age=600,
+        path=auth_config.cookie_path,
         same_site="lax",
         https_only=auth_config.cookie_secure,
     )

@@ -155,11 +155,12 @@ class MeResponse(SessionUserResponse):
     locked: bool
 
 
-def _session_user(user: User) -> SessionUserResponse:
+def _session_user(user: User, base_path: str) -> SessionUserResponse:
     """Serializa el usuario de la sesión.
 
     Args:
         user: Usuario autenticado.
+        base_path: Ruta base del despliegue, para ``avatar_url``.
 
     Returns:
         SessionUserResponse.
@@ -169,7 +170,7 @@ def _session_user(user: User) -> SessionUserResponse:
         user_name=user.name,
         user_role=user.role.value,
         idle_timeout_minutes=user.idle_timeout_minutes,
-        avatar_url=user_avatar_url(user),
+        avatar_url=user_avatar_url(user, base_path),
     )
 
 
@@ -228,8 +229,8 @@ async def google_callback(
 ):
     """Recibe la respuesta de Google, autoriza el equipo y vuelve a la app.
 
-    Ante un error vuelve a ``/?device_error=<mensaje>`` para que la pantalla
-    de ingreso lo muestre.
+    Ante un error vuelve a ``<ruta base>/?device_error=<mensaje>`` para que la
+    pantalla de ingreso lo muestre (spec 001, RF-28).
     """
     google = request.app.state.oauth.google
     try:
@@ -244,16 +245,18 @@ async def google_callback(
         )
     except AccountNotAllowedError as exc:
         logger.warning("Cuenta Google rechazada: %s", exc)
-        return RedirectResponse(f"/?device_error={quote(str(exc))}", status_code=303)
+        return RedirectResponse(
+            f"{config.base_path}/?device_error={quote(str(exc))}", status_code=303
+        )
     except OAuthError as exc:
         logger.warning("Error en el login de Google: %s", exc)
         return RedirectResponse(
-            f"/?device_error={quote('No se pudo completar el ingreso con Google.')}",
+            f"{config.base_path}/?device_error={quote('No se pudo completar el ingreso con Google.')}",
             status_code=303,
         )
 
     logger.info("Equipo autorizado por %s", userinfo.get("email"))
-    redirect = RedirectResponse("/", status_code=303)
+    redirect = RedirectResponse(f"{config.base_path}/", status_code=303)
     set_device_cookie(redirect, device_token, config)
     clear_cookie(redirect, SESSION_COOKIE, config)
     return redirect
@@ -267,10 +270,16 @@ async def google_callback(
 def list_users(
     user_repo: MariadbUserRepository = Depends(get_user_repo),
     _device: Device = Depends(require_device),
+    config: AuthConfig = Depends(get_auth_config),
 ):
     """Lista usuarios activos para el selector de login (solo equipos autorizados)."""
     return [
-        UserListItem(id=u.id, name=u.name, role=u.role.value, avatar_url=user_avatar_url(u))
+        UserListItem(
+            id=u.id,
+            name=u.name,
+            role=u.role.value,
+            avatar_url=user_avatar_url(u, config.base_path),
+        )
         for u in user_repo.get_all_active()
     ]
 
@@ -330,7 +339,7 @@ def login(
         raise pin_error_to_http(exc) from exc
     EndSession(session_repo).execute(request.cookies.get(SESSION_COOKIE))
     set_session_cookie(response, token, config)
-    return _session_user(user)
+    return _session_user(user, config.base_path)
 
 
 @router.post("/logout")
@@ -347,7 +356,10 @@ def logout(
 
 
 @router.get("/me", response_model=MeResponse)
-def me(context: SessionContext = Depends(get_session_context)):
+def me(
+    context: SessionContext = Depends(get_session_context),
+    config: AuthConfig = Depends(get_auth_config),
+):
     """Sesión activa, aunque esté bloqueada (``locked``).
 
     Así, al recargar la página con la pantalla bloqueada, el cliente sabe de
@@ -356,7 +368,8 @@ def me(context: SessionContext = Depends(get_session_context)):
     Raises:
         HTTPException 401: Sin sesión vigente en este equipo.
     """
-    return MeResponse(**_session_user(context.user).model_dump(), locked=context.locked)
+    user = _session_user(context.user, config.base_path)
+    return MeResponse(**user.model_dump(), locked=context.locked)
 
 
 # ---------------------------------------------------------------------------
@@ -411,6 +424,7 @@ def update_own_profile(
     user_repo: MariadbUserRepository = Depends(get_user_repo),
     storage: LocalAvatarStorage = Depends(get_avatar_storage),
     auth: dict = Depends(require_auth),
+    config: AuthConfig = Depends(get_auth_config),
 ):
     """Edita nombre, bloqueo de pantalla y PIN propios, o quita la foto.
 
@@ -430,7 +444,7 @@ def update_own_profile(
         )
     except (AuthenticationError, ValueError) as exc:
         raise _profile_error(session, exc) from exc
-    return _session_user(user)
+    return _session_user(user, config.base_path)
 
 
 @router.post("/me/avatar", response_model=SessionUserResponse)
@@ -441,6 +455,7 @@ def upload_own_avatar(
     user_repo: MariadbUserRepository = Depends(get_user_repo),
     storage: LocalAvatarStorage = Depends(get_avatar_storage),
     auth: dict = Depends(require_auth),
+    config: AuthConfig = Depends(get_auth_config),
 ):
     """Sube o reemplaza la foto del usuario de la sesión.
 
@@ -457,7 +472,7 @@ def upload_own_avatar(
         )
     except (AuthenticationError, ValueError) as exc:
         raise _profile_error(session, exc) from exc
-    return _session_user(user)
+    return _session_user(user, config.base_path)
 
 
 @router.post("/lock", status_code=status.HTTP_204_NO_CONTENT)
@@ -475,6 +490,7 @@ def unlock(
     context: SessionContext = Depends(get_session_context),
     user_repo: MariadbUserRepository = Depends(get_user_repo),
     session_repo: MariadbUserSessionRepository = Depends(get_user_session_repo),
+    config: AuthConfig = Depends(get_auth_config),
 ):
     """Desbloquea la sesión con el PIN de su propio usuario.
 
@@ -488,4 +504,4 @@ def unlock(
         )
     except AuthenticationError as exc:
         raise pin_error_to_http(exc) from exc
-    return _session_user(user)
+    return _session_user(user, config.base_path)

@@ -79,6 +79,7 @@ from infrastructure.persistence.mariadb_store_settings_repository import (
 from infrastructure.persistence.mariadb_user_repository import MariadbUserRepository
 from infrastructure.storage.local_avatar_storage import LocalAvatarStorage
 from infrastructure.web.dependencies import (
+    get_auth_config,
     get_avatar_storage,
     get_cash_repo,
     get_category_repo,
@@ -96,7 +97,7 @@ from infrastructure.web.dependencies import (
     require_auth,
     resolve_supervisor,
 )
-from infrastructure.web.security import DEVICE_COOKIE
+from infrastructure.web.security import DEVICE_COOKIE, AuthConfig
 from infrastructure.web.schemas import (
     SupervisorCredentials,
     VariantAdminResponse,
@@ -768,15 +769,20 @@ def cancel_sale(
 # Usuarios
 # ---------------------------------------------------------------------------
 
-def _user_response(u: User) -> UserResponse:
-    """Serializa un usuario (nunca incluye el hash del PIN)."""
+def _user_response(u: User, base_path: str) -> UserResponse:
+    """Serializa un usuario (nunca incluye el hash del PIN).
+
+    Args:
+        u: Usuario.
+        base_path: Ruta base del despliegue, para ``avatar_url``.
+    """
     return UserResponse(
         id=u.id,
         name=u.name,
         role=u.role.value,
         is_active=u.is_active,
         idle_timeout_minutes=u.idle_timeout_minutes,
-        avatar_url=user_avatar_url(u),
+        avatar_url=user_avatar_url(u, base_path),
     )
 
 
@@ -785,9 +791,11 @@ def list_users(
     include_inactive: bool = Query(default=False),
     user_repo: MariadbUserRepository = Depends(get_user_repo),
     _auth: dict = Depends(require_admin),
+    config: AuthConfig = Depends(get_auth_config),
 ):
     """Lista los usuarios ordenados por nombre; por defecto solo activos (solo ADMIN)."""
-    return [_user_response(u) for u in user_repo.list_all(include_inactive=include_inactive)]
+    users = user_repo.list_all(include_inactive=include_inactive)
+    return [_user_response(u, config.base_path) for u in users]
 
 
 @router.post("/users", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
@@ -796,6 +804,7 @@ def create_user(
     session: Session = Depends(get_session),
     user_repo: MariadbUserRepository = Depends(get_user_repo),
     _auth: dict = Depends(require_admin),
+    config: AuthConfig = Depends(get_auth_config),
 ):
     """Da de alta un usuario (solo ADMIN).
 
@@ -808,7 +817,7 @@ def create_user(
         )
     except ValueError as exc:
         raise _bad_request(session, exc) from exc
-    return _user_response(user)
+    return _user_response(user, config.base_path)
 
 
 @router.put("/users/{user_id}", response_model=UserResponse)
@@ -818,6 +827,7 @@ def update_user(
     session: Session = Depends(get_session),
     user_repo: MariadbUserRepository = Depends(get_user_repo),
     auth: dict = Depends(require_admin),
+    config: AuthConfig = Depends(get_auth_config),
 ):
     """Edita nombre, rol, PIN, bloqueo de pantalla o estado de un usuario (solo ADMIN).
 
@@ -838,7 +848,7 @@ def update_user(
         )
     except (ValueError, NotFoundError) as exc:
         raise _bad_request(session, exc) from exc
-    return _user_response(user)
+    return _user_response(user, config.base_path)
 
 
 @router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -868,6 +878,7 @@ def upload_user_avatar(
     user_repo: MariadbUserRepository = Depends(get_user_repo),
     storage: LocalAvatarStorage = Depends(get_avatar_storage),
     _auth: dict = Depends(require_admin),
+    config: AuthConfig = Depends(get_auth_config),
 ):
     """Sube o reemplaza el avatar de un usuario (solo ADMIN).
 
@@ -881,7 +892,7 @@ def upload_user_avatar(
         user = SetUserAvatar(user_repo, storage).execute(user_id, content)
     except (ValueError, NotFoundError) as exc:
         raise _bad_request(session, exc) from exc
-    return _user_response(user)
+    return _user_response(user, config.base_path)
 
 
 @router.delete("/users/{user_id}/avatar", response_model=UserResponse)
@@ -891,6 +902,7 @@ def delete_user_avatar(
     user_repo: MariadbUserRepository = Depends(get_user_repo),
     storage: LocalAvatarStorage = Depends(get_avatar_storage),
     _auth: dict = Depends(require_admin),
+    config: AuthConfig = Depends(get_auth_config),
 ):
     """Quita el avatar de un usuario (solo ADMIN). Si no tenía, no hace nada.
 
@@ -901,7 +913,7 @@ def delete_user_avatar(
         user = RemoveUserAvatar(user_repo, storage).execute(user_id)
     except NotFoundError as exc:
         raise _bad_request(session, exc) from exc
-    return _user_response(user)
+    return _user_response(user, config.base_path)
 
 
 # ---------------------------------------------------------------------------

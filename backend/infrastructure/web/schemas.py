@@ -17,7 +17,7 @@ from domain.models.user import User
 from domain.ports.product_repository import VariantView
 
 
-def user_avatar_url(user: User) -> Optional[str]:
+def user_avatar_url(user: User, base_path: str) -> Optional[str]:
     """URL del avatar de un usuario, o None si no tiene.
 
     Lleva el nombre del archivo como versión (``?v=``): cambia en cada subida,
@@ -25,14 +25,15 @@ def user_avatar_url(user: User) -> Optional[str]:
 
     Args:
         user: Usuario con id asignado.
+        base_path: Ruta base del despliegue (``AuthConfig.base_path``; spec 001, RF-28).
 
     Returns:
-        ``/api/auth/users/{id}/avatar?v=<archivo>`` o None.
+        ``<ruta base>/api/auth/users/{id}/avatar?v=<archivo>`` o None.
     """
     if not user.avatar_filename:
         return None
     version = user.avatar_filename.split(".", 1)[0]
-    return f"/api/auth/users/{user.id}/avatar?v={version}"
+    return f"{base_path}/api/auth/users/{user.id}/avatar?v={version}"
 
 
 def parse_decimal(value: Optional[str], field: str) -> Optional[Decimal]:

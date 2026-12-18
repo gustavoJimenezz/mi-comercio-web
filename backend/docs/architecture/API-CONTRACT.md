@@ -26,6 +26,9 @@ Código fuente: `backend/infrastructure/web/routers/`. Hay documentación intera
 
 ### Base y formato
 - Todos los endpoints cuelgan de `/api`.
+- **Ruta base del despliegue** (spec 001 de la raíz, RF-27 y RF-28): en producción la app se sirve bajo una ruta base, por ejemplo `https://<dominio>/mi-comercio/`, y la API queda en `<ruta base>/api`. Las rutas de este contrato son relativas a esa ruta base. En desarrollo no hay ruta base: `http://localhost:8000/api`.
+  - La ruta base es el path de `PUBLIC_BASE_URL`. El proxy (nginx) se la quita a cada pedido antes de pasarlo a la app, así que el backend atiende siempre `/api/...`.
+  - El backend la agrega en lo que devuelve al navegador: el `Path` de las cookies, las redirecciones del login con Google, `avatar_url` y `/api/docs`.
 - Request y response son `application/json`, salvo la importación (`multipart/form-data`).
 - Las fechas y horas van en ISO 8601 sin zona horaria: `"2026-12-03T22:13:37.123456"` es hora local del servidor. Las fechas solas van como `YYYY-MM-DD`.
 
@@ -43,7 +46,7 @@ Los montos y las cantidades **nunca viajan como `number`**. Esto evita errores d
 - Si el valor no es numérico, la respuesta es **422**.
 
 ### Sesión y autenticación
-La autenticación tiene dos capas, cada una con su cookie (HttpOnly, `SameSite=Lax`, `Secure` en producción). Las cookies solo llevan un token aleatorio; equipo y sesión se validan contra la base en cada request.
+La autenticación tiene dos capas, cada una con su cookie (HttpOnly, `SameSite=Lax`, `Secure` en producción, `Path=<ruta base>` o `/` sin ruta base). Las cookies solo llevan un token aleatorio; equipo y sesión se validan contra la base en cada request.
 
 | Cookie | Capa | Cómo se obtiene | Duración |
 |--------|------|-----------------|----------|
@@ -111,7 +114,7 @@ Los errores de validación de esquema de Pydantic (un campo faltante o con tipo 
 |--------|------|------|-------------|
 | GET | `/api/auth/device` | público | Indica si el navegador es un equipo autorizado |
 | GET | `/api/auth/google/login` | público | Redirige al login de Google (navegación, no `fetch`) |
-| GET | `/api/auth/google/callback` | público | Retorno de Google: autoriza el equipo y vuelve a `/` |
+| GET | `/api/auth/google/callback` | público | Retorno de Google: autoriza el equipo y vuelve a `<ruta base>/` |
 | GET | `/api/auth/users` | device | Lista los usuarios activos para el selector de login |
 | GET | `/api/auth/users/{user_id}/avatar` | device | Imagen del avatar de un usuario |
 | POST | `/api/auth/login` | device | Login con usuario + PIN |
@@ -133,18 +136,18 @@ Los errores de validación de esquema de Pydantic (un campo faltante o con tipo 
 `google_email` es la cuenta que autorizó el equipo y `expires_at`, cuándo vence (`null` si no está autorizado). Un equipo deja de estar autorizado cuando vence su plazo (`device_auth_days`), si un admin lo revoca o si la cuenta sale de `GOOGLE_ALLOWED_EMAILS`.
 
 ### GET `/api/auth/google/login`
-**302** a Google, con selector de cuenta. El `redirect_uri` es `{PUBLIC_BASE_URL}/api/auth/google/callback` y tiene que estar registrado en Google Cloud.
+**302** a Google, con selector de cuenta. El `redirect_uri` es `{PUBLIC_BASE_URL}/api/auth/google/callback`, que incluye la ruta base (ej: `https://<dominio>/mi-comercio/api/auth/google/callback`), y tiene que estar registrado en Google Cloud.
 
 ### GET `/api/auth/google/callback`
-- **303** a `/` con la cookie `pos_device` si la cuenta tiene el email verificado y está en `GOOGLE_ALLOWED_EMAILS`. Si el navegador ya tenía una autorización (vencida o no), la revoca: cada navegador tiene una sola. Borra la cookie `pos_session` previa.
-- **303** a `/?device_error=<mensaje>` si la cuenta no está habilitada o falló el intercambio con Google.
+- **303** a `<ruta base>/` (`/` sin ruta base) con la cookie `pos_device` si la cuenta tiene el email verificado y está en `GOOGLE_ALLOWED_EMAILS`. Si el navegador ya tenía una autorización (vencida o no), la revoca: cada navegador tiene una sola. Borra la cookie `pos_session` previa.
+- **303** a `<ruta base>/?device_error=<mensaje>` si la cuenta no está habilitada o falló el intercambio con Google.
 
 ### GET `/api/auth/users`
 **200**
 ```json
 [ { "id": 1, "name": "Administrador", "role": "admin", "avatar_url": "/api/auth/users/1/avatar?v=3f2a9c0e8b7d4a1f9e6c5b4a3d2e1f00" } ]
 ```
-- `avatar_url`: ruta de la imagen, o `null` si el usuario no tiene avatar. Usarla tal cual (incluye `?v=`, que cambia en cada subida).
+- `avatar_url`: ruta de la imagen, o `null` si el usuario no tiene avatar. Usarla tal cual: ya incluye la ruta base (ej: `/mi-comercio/api/auth/users/1/avatar?v=…`) y `?v=`, que cambia en cada subida.
 
 **401**: el equipo no está autorizado.
 
