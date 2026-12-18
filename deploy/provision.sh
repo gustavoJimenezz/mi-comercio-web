@@ -16,7 +16,7 @@
 # Volver a correrlo es la forma de actualizar lo que NO llega con cada despliegue
 # (deploy.sh, init-cert.sh, daemon.json, temporizador, firewall y SSH).
 #
-# Parte 1 (base): Docker, rotación de logs, zona horaria, swap, usuarios y /srv/pos.
+# Parte 1 (base): Docker, rotación de logs, zona horaria, swap, usuarios y /srv/mi-comercio.
 # Parte 2 (seguridad y servicios): firewall, SSH, sudoers, temporizador y limpieza.
 #
 # Los secretos no los crea este script: .env y backend.env los completa el operador
@@ -25,7 +25,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-APP_DIR="/srv/pos"
+APP_DIR="/srv/mi-comercio"
 HOST_TZ="America/Argentina/Buenos_Aires"
 SWAP_FILE="/swapfile"
 SWAP_SIZE_MB=1024
@@ -282,7 +282,7 @@ ensure_users() {
     ensure_ssh_dir "$DEPLOY_USER"
 }
 
-# /srv/pos con dueño root. La configuración de contenedores (compose.yml, nginx,
+# /srv/mi-comercio con dueño root. La configuración de contenedores (compose.yml, nginx,
 # mariadb) se copia solo la primera vez: después la actualiza cada despliegue (RF-24),
 # y copiarla acá pisaría la de la versión activa.
 install_app_dir() {

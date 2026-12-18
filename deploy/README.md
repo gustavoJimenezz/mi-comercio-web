@@ -9,29 +9,30 @@ Una vez configurado, el despliegue es automático. Cada merge a `main` con la CI
 ### Convenciones
 
 - `<dominio>`: el dominio del sitio, sin `https://`. Hoy es el nombre de host que DonWeb le da al VPS, `vps-6785810-x.dattaweb.com` (paso 1).
-- `<ruta base>`: la ruta donde vive el POS dentro del dominio, `/mi-comercio` (`APP_BASE_PATH` en `/srv/pos/.env`). El sitio queda en `https://<dominio><ruta base>/`, y la raíz del dominio redirige ahí.
+- `<ruta base>`: la ruta donde vive el POS dentro del dominio, `/mi-comercio` (`APP_BASE_PATH` en `/srv/mi-comercio/.env`). El sitio queda en `https://<dominio><ruta base>/`, y la raíz del dominio redirige ahí.
 - `<IP>`: la IP pública del VPS.
 - `<COMPANY_NAME>`: el nombre del comercio tal como se muestra, por ejemplo `Almacén Don José`. Tiene que ser **el mismo texto** en la variable `COMPANY_NAME` de GitHub y en `deploy.sh init`.
 - Cada bloque de comandos dice dónde se corre:
   - **[tu máquina]**: la computadora del operador, con el repositorio clonado;
   - **[VPS]**: una sesión SSH como `root` (`ssh root@<dominio>`, con su contraseña).
 - **Por ahora se administra como root con contraseña** (spec 001, RF-7, decisión del operador). Endurecer SSH (entrar como `operador` con clave, sin root ni contraseñas) es la deuda técnica DT-1 de [`docs/DEUDA-TECNICA.md`](../docs/DEUDA-TECNICA.md). Los comandos del VPS llevan `sudo` para que sigan sirviendo cuando se resuelva: como root no hace falta, pero funciona igual.
+- El porqué de la carpeta, los archivos de variables, el alias `dc` y los firewalls está en [`docs/SERVIDOR.md`](../docs/SERVIDOR.md).
 - Ningún valor de este documento es un secreto real. Los secretos se generan en el momento y viven solo en el VPS o en GitHub.
 
 ### Alias `dc`
 
-Todos los comandos de Docker Compose del VPS usan los mismos archivos. `/srv/pos` es de root, por eso van con `sudo`. Definir el alias una vez, en el VPS, después del paso 2:
+Todos los comandos de Docker Compose del VPS usan los mismos archivos. `/srv/mi-comercio` es de root, por eso van con `sudo`. Definir el alias una vez, en el VPS, después del paso 2:
 
 ```bash
 # [VPS]
-echo "alias dc='sudo docker compose --project-directory /srv/pos --env-file /srv/pos/.env --env-file /srv/pos/.env.instance --env-file /srv/pos/.env.image'" >> ~/.bashrc
+echo "alias dc='sudo docker compose --project-directory /srv/mi-comercio --env-file /srv/mi-comercio/.env --env-file /srv/mi-comercio/.env.instance --env-file /srv/mi-comercio/.env.image'" >> ~/.bashrc
 source ~/.bashrc
 ```
 
 ### Qué hay en el VPS
 
 ```text
-/srv/pos/                 dueño root, permisos 750
+/srv/mi-comercio/         dueño root, permisos 750
   compose.yml             servicios: mariadb, migrate, app, nginx y certbot (llega con cada despliegue)
   nginx/templates/        plantillas de nginx (llegan con cada despliegue)
   mariadb/50-pos.cnf      ajustes de memoria de MariaDB (llega con cada despliegue)
@@ -56,7 +57,7 @@ Los pasos van en orden. Cada uno termina con su verificación: no pasar al sigui
 
 2. Anotar el nombre de host que DonWeb le asignó al VPS (en el panel, por ejemplo `vps-6785810-x.dattaweb.com`): es el `<dominio>`. Ya resuelve a `<IP>`, así que no hace falta registrar un dominio ni crear registros DNS.
    - Let's Encrypt cuenta el cupo semanal de certificados nuevos por dominio registrado, y `dattaweb.com` lo comparten todos los clientes de DonWeb. Si el paso 5 falla con «too many certificates», reintentar unos días después. Las renovaciones no gastan ese cupo.
-   - Para pasar más adelante a un dominio propio: registrarlo (un `.com.ar` se registra en NIC Argentina y requiere CUIT), crear un registro **A** hacia `<IP>` (y AAAA solo si el VPS tiene IPv6: si no, Let's Encrypt lo usaría y fallaría), cambiar `APP_DOMAIN` en `/srv/pos/.env` y en GitHub, emitir el certificado (paso 5) y agregar el callback nuevo en Google (paso 4).
+   - Para pasar más adelante a un dominio propio: registrarlo (un `.com.ar` se registra en NIC Argentina y requiere CUIT), crear un registro **A** hacia `<IP>` (y AAAA solo si el VPS tiene IPv6: si no, Let's Encrypt lo usaría y fallaría), cambiar `APP_DOMAIN` en `/srv/mi-comercio/.env` y en GitHub, emitir el certificado (paso 5) y agregar el callback nuevo en Google (paso 4).
 
 **Verificación:**
 
@@ -68,7 +69,7 @@ ssh root@<dominio> true && echo ok   # pide la contraseña de root y entra
 
 ### 2. Preparar el servidor: `provision.sh`
 
-`provision.sh` instala Docker y `sudo`, fija la zona horaria, crea el swap y el usuario `deploy` (el de GitHub), arma `/srv/pos` y activa el firewall y el temporizador de renovación de certificados. Por ahora **no toca SSH**: root sigue entrando con contraseña (DT-1).
+`provision.sh` instala Docker y `sudo`, fija la zona horaria, crea el swap y el usuario `deploy` (el de GitHub), arma `/srv/mi-comercio` y activa el firewall y el temporizador de renovación de certificados. Por ahora **no toca SSH**: root sigue entrando con contraseña (DT-1).
 
 Primero, cambiar la contraseña de root que entregó DonWeb: probablemente llegó por mail o figura en el panel. La nueva tiene que ser larga y aleatoria (por ejemplo, 24 caracteres generados por un gestor de contraseñas), porque los ataques automáticos prueban contraseñas de root todo el tiempo. Guardarla en el gestor de contraseñas.
 
@@ -102,7 +103,7 @@ swapon --show                                # /swapfile de 1G
 sudo nft list table inet app_filter          # policy drop, con entrada a 22, 80 y 443
 systemctl list-timers app-certbot-renew.timer
 passwd -S deploy                             # «deploy L …»: sin contraseña, entra solo con su clave
-sudo -l -U deploy | tail -1                  # (root) NOPASSWD: /srv/pos/bin/deploy.sh
+sudo -l -U deploy | tail -1                  # (root) NOPASSWD: /srv/mi-comercio/bin/deploy.sh
 # [tu máquina]
 ssh -o PreferredAuthentications=password root@<dominio> true   # con una contraseña incorrecta: Permission denied
 ```
@@ -111,7 +112,7 @@ Después, definir el alias `dc` (ver «Antes de empezar»).
 
 ### 3. Secretos y nombre del comercio
 
-`provision.sh` dejó `/srv/pos/.env` y `/srv/pos/backend.env` creados desde las plantillas, con permisos 600. Todos los valores son **nuevos**: nunca reutilizar los de desarrollo (RF-8). Las contraseñas van en hexadecimal, porque `DB_PASSWORD` también va dentro de una URL.
+`provision.sh` dejó `/srv/mi-comercio/.env` y `/srv/mi-comercio/backend.env` creados desde las plantillas, con permisos 600. Todos los valores son **nuevos**: nunca reutilizar los de desarrollo (RF-8). Las contraseñas van en hexadecimal, porque `DB_PASSWORD` también va dentro de una URL.
 
 Generar los valores. No guardarlos en ningún otro lado: quedan en el VPS.
 
@@ -126,7 +127,7 @@ Completar `.env`:
 
 ```bash
 # [VPS]
-sudo nano /srv/pos/.env
+sudo nano /srv/mi-comercio/.env
 ```
 
 | Variable | Valor |
@@ -142,7 +143,7 @@ Completar `backend.env`. Dejar `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` para 
 
 ```bash
 # [VPS]
-sudo nano /srv/pos/backend.env
+sudo nano /srv/mi-comercio/backend.env
 ```
 
 | Variable | Valor |
@@ -158,20 +159,20 @@ Fijar el nombre del comercio. Este paso fija el prefijo de los contenedores y vo
 
 ```bash
 # [VPS]
-sudo /srv/pos/bin/deploy.sh init "<COMPANY_NAME>"
+sudo /srv/mi-comercio/bin/deploy.sh init "<COMPANY_NAME>"
 ```
 
 **Verificación:**
 
 ```bash
 # [VPS]
-sudo stat -c '%a %n' /srv/pos/.env /srv/pos/backend.env     # 600 en los dos
-sudo grep -E '^(DB_ROOT_PASSWORD|DB_PASSWORD|APP_DOMAIN|CERTBOT_EMAIL)=$' /srv/pos/.env   # no imprime nada
-sudo grep -cE '^SECRET_KEY=.{32,}$' /srv/pos/backend.env           # 1: definida, de 32 caracteres o más
-sudo grep -cE '^APP_BASE_PATH=/[a-z0-9][a-z0-9-]*$' /srv/pos/.env   # 1: empieza con / y sin barra final
-sudo grep -c '^PUBLIC_BASE_URL=' /srv/pos/backend.env              # 0: la arma compose
-sudo grep -cE '^DATABASE_URL=mysql\+pymysql://pos:[0-9a-f]+@mariadb:' /srv/pos/backend.env   # 1
-sudo cat /srv/pos/.env.instance                              # APP_INSTANCE=<nombre normalizado>
+sudo stat -c '%a %n' /srv/mi-comercio/.env /srv/mi-comercio/backend.env     # 600 en los dos
+sudo grep -E '^(DB_ROOT_PASSWORD|DB_PASSWORD|APP_DOMAIN|CERTBOT_EMAIL)=$' /srv/mi-comercio/.env   # no imprime nada
+sudo grep -cE '^SECRET_KEY=.{32,}$' /srv/mi-comercio/backend.env           # 1: definida, de 32 caracteres o más
+sudo grep -cE '^APP_BASE_PATH=/[a-z0-9][a-z0-9-]*$' /srv/mi-comercio/.env   # 1: empieza con / y sin barra final
+sudo grep -c '^PUBLIC_BASE_URL=' /srv/mi-comercio/backend.env              # 0: la arma compose
+sudo grep -cE '^DATABASE_URL=mysql\+pymysql://pos:[0-9a-f]+@mariadb:' /srv/mi-comercio/backend.env   # 1
+sudo cat /srv/mi-comercio/.env.instance                              # APP_INSTANCE=<nombre normalizado>
 dc config -q && echo "compose ok"
 dc config | grep PUBLIC_BASE_URL                             # https://<dominio><ruta base>
 ```
@@ -197,7 +198,7 @@ Las cajas se autorizan con una cuenta de Google de `GOOGLE_ALLOWED_EMAILS`.
 
    ```bash
    # [VPS]
-   sudo nano /srv/pos/backend.env   # GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET
+   sudo nano /srv/mi-comercio/backend.env   # GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET
    ```
 
 **Verificación:**
@@ -206,7 +207,7 @@ Las cajas se autorizan con una cuenta de Google de `GOOGLE_ALLOWED_EMAILS`.
 
   ```bash
   # [VPS]
-  sudo grep -E '^GOOGLE_CLIENT_(ID|SECRET)=$' /srv/pos/backend.env   # no imprime nada
+  sudo grep -E '^GOOGLE_CLIENT_(ID|SECRET)=$' /srv/mi-comercio/backend.env   # no imprime nada
   ```
 
 ### 5. Certificado HTTPS: `init-cert.sh`
@@ -215,8 +216,8 @@ Necesita que `<dominio>` resuelva a la IP del VPS (paso 1). Primero se prueba co
 
 ```bash
 # [VPS]
-sudo /srv/pos/bin/init-cert.sh --staging   # prueba: tiene que terminar sin errores
-sudo /srv/pos/bin/init-cert.sh             # certificado real; activa HTTPS en nginx
+sudo /srv/mi-comercio/bin/init-cert.sh --staging   # prueba: tiene que terminar sin errores
+sudo /srv/mi-comercio/bin/init-cert.sh             # certificado real; activa HTTPS en nginx
 ```
 
 `init-cert.sh` levanta nginx si hace falta. Se puede volver a correr: si el certificado ya existe, no hace nada.
@@ -260,7 +261,7 @@ rm ~/pos_deploy.pub
 
 ```bash
 # [tu máquina]
-ssh -i ~/.ssh/pos_deploy deploy@<dominio> sudo /srv/pos/bin/deploy.sh status   # muestra APP_INSTANCE y «Versión activa: ninguna»
+ssh -i ~/.ssh/pos_deploy deploy@<dominio> sudo /srv/mi-comercio/bin/deploy.sh status   # muestra APP_INSTANCE y «Versión activa: ninguna»
 ssh -i ~/.ssh/pos_deploy deploy@<dominio> sudo -n ls /root                     # rechazado: a password is required
 ssh -i ~/.ssh/pos_deploy -tt deploy@<dominio> true                             # «PTY allocation request failed»: sin terminal
 ```
@@ -341,7 +342,7 @@ Abrir un PR de la rama del paso 7 hacia `main`, esperar los dos checks en verde 
   curl -sI https://<dominio>/ | grep -i location     # https://<dominio><ruta base>/
   curl -sI http://<dominio> | head -3                # 301 a https
   # [VPS]
-  sudo /srv/pos/bin/deploy.sh status          # versión activa = sha del merge; app, mariadb y nginx «Up»
+  sudo /srv/mi-comercio/bin/deploy.sh status          # versión activa = sha del merge; app, mariadb y nginx «Up»
   dc run --rm migrate alembic current         # muestra la última revisión (head)
   ```
 
@@ -366,7 +367,7 @@ Primero, ver la versión activa y las disponibles:
 
 ```bash
 # [VPS]
-sudo /srv/pos/bin/deploy.sh status
+sudo /srv/mi-comercio/bin/deploy.sh status
 ```
 
 El sha de cada versión también figura en **Deployments** de GitHub, con su commit.
@@ -375,7 +376,7 @@ El sha de cada versión también figura en **Deployments** de GitHub, con su com
 
 ```bash
 # [VPS]
-sudo /srv/pos/bin/deploy.sh rollback <sha>
+sudo /srv/mi-comercio/bin/deploy.sh rollback <sha>
 ```
 
 Vuelve a aplicar la configuración de esa versión, la pone en marcha y espera el chequeo de salud. Si la base tiene una revisión que esa versión no conoce, la migración falla con «Can't locate revision». En ese caso `rollback` vuelve solo a la versión que estaba, y hay que usar `--downgrade`.
@@ -396,14 +397,14 @@ Vuelve a aplicar la configuración de esa versión, la pone en marcha y espera e
 
    ```bash
    # [VPS]
-   sudo /srv/pos/bin/deploy.sh rollback <sha> --downgrade <revisión>
+   sudo /srv/mi-comercio/bin/deploy.sh rollback <sha> --downgrade <revisión>
    ```
 
 **Verificación:**
 
 ```bash
 # [VPS]
-sudo /srv/pos/bin/deploy.sh status              # versión activa = <sha>; app «Up»
+sudo /srv/mi-comercio/bin/deploy.sh status              # versión activa = <sha>; app «Up»
 dc run --rm migrate alembic current             # la revisión de destino (con --downgrade)
 # [tu máquina]
 curl -sI https://<dominio><ruta base>/ | head -1   # 200
@@ -427,7 +428,7 @@ Para ver el motivo en el VPS:
 
 ```bash
 # [VPS]
-sudo /srv/pos/bin/deploy.sh status
+sudo /srv/mi-comercio/bin/deploy.sh status
 dc logs --tail 100 app
 dc logs --tail 50 nginx
 ```
@@ -450,7 +451,7 @@ dc logs --tail 100 app                        # si la app anterior arrancó o no
 - **Si no arrancó:** revisar el esquema a mano y deshacer lo que la migración dejó a medias, hasta que coincida con la revisión registrada. Después, `deploy.sh rollback <sha anterior>`.
 
   ```bash
-  # [VPS]: abre la consola de MariaDB como root (la contraseña es DB_ROOT_PASSWORD de /srv/pos/.env)
+  # [VPS]: abre la consola de MariaDB como root (la contraseña es DB_ROOT_PASSWORD de /srv/mi-comercio/.env)
   dc exec mariadb mariadb -uroot -p comercio-db
   ```
 
@@ -536,7 +537,7 @@ Si falta espacio:
 # [VPS]
 sudo docker image prune -f                 # imágenes sin uso que no tienen tag
 sudo journalctl --vacuum-size=200M         # recorta los logs del sistema
-sudo /srv/pos/bin/deploy.sh status         # ¿quedaron volúmenes de un nombre anterior para borrar?
+sudo /srv/mi-comercio/bin/deploy.sh status         # ¿quedaron volúmenes de un nombre anterior para borrar?
 ```
 
 > **NUNCA correr `docker system prune --volumes` ni `docker volume prune`.** Borran volúmenes, y en los volúmenes están la base, los avatares y los certificados. No hay respaldos.
@@ -573,21 +574,21 @@ ssh root@<dominio> 'bash /root/deploy/provision.sh'
 
 ```bash
 # [VPS]
-sudo cmp /root/deploy/deploy.sh /srv/pos/bin/deploy.sh && echo "deploy.sh al día"
+sudo cmp /root/deploy/deploy.sh /srv/mi-comercio/bin/deploy.sh && echo "deploy.sh al día"
 sudo nft list table inet app_filter      # si cambió el firewall
 systemctl list-timers app-certbot-renew.timer
 ```
 
 ### Cambiar la ruta base
 
-La ruta base sale solo de `APP_BASE_PATH` en `/srv/pos/.env` (RF-27). De ahí la toman nginx y la `PUBLIC_BASE_URL` del backend: no hace falta tocar código ni GitHub.
+La ruta base sale solo de `APP_BASE_PATH` en `/srv/mi-comercio/.env` (RF-27). De ahí la toman nginx y la `PUBLIC_BASE_URL` del backend: no hace falta tocar código ni GitHub.
 
 1. En Google Cloud, **agregar** al cliente OAuth el URI nuevo, `https://<dominio><ruta nueva>/api/auth/google/callback`, sin borrar todavía el actual.
 2. Editar la variable (empieza con `/`, sin barra final, solo minúsculas, números y guiones):
 
    ```bash
    # [VPS]
-   sudo nano /srv/pos/.env          # APP_BASE_PATH=<ruta nueva>
+   sudo nano /srv/mi-comercio/.env          # APP_BASE_PATH=<ruta nueva>
    ```
 
 3. En GitHub, **Actions**, volver a correr el último job `deploy` de `main` («Re-run jobs»). `deploy.sh` valida la ruta, y compose recrea nginx y la app con el valor nuevo. Corta la app por menos de un minuto.
@@ -614,7 +615,7 @@ El nombre sale de la variable `COMPANY_NAME` de GitHub (RF-26). De él sale el p
 
    ```bash
    # [VPS]
-   sudo /srv/pos/bin/deploy.sh rename <sha>
+   sudo /srv/mi-comercio/bin/deploy.sh rename <sha>
    ```
 
 4. Volver a correr el job en GitHub: ahora los nombres coinciden, y el despliegue queda en verde y registrado en **Deployments**.
@@ -623,8 +624,8 @@ El nombre sale de la variable `COMPANY_NAME` de GitHub (RF-26). De él sale el p
 
 ```bash
 # [VPS]
-sudo cat /srv/pos/.env.instance                # APP_INSTANCE=<nombre nuevo>
-sudo /srv/pos/bin/deploy.sh status             # contenedores con el nombre nuevo, «Up»; lista los volúmenes viejos
+sudo cat /srv/mi-comercio/.env.instance                # APP_INSTANCE=<nombre nuevo>
+sudo /srv/mi-comercio/bin/deploy.sh status             # contenedores con el nombre nuevo, «Up»; lista los volúmenes viejos
 # [tu máquina]
 curl -sI https://<dominio><ruta base>/ | head -1  # 200
 ```
@@ -638,4 +639,4 @@ Desde una caja, comprobar que el header muestra el nombre nuevo y que están las
    sudo docker volume rm <nombre viejo>_db_data <nombre viejo>_avatars <nombre viejo>_letsencrypt <nombre viejo>_certbot_webroot
    ```
 
-   Mientras no se borren, ocupan disco y permiten volver atrás: restaurar `APP_INSTANCE=<nombre viejo>` en `/srv/pos/.env.instance`, poner `COMPANY_NAME` como antes y desplegar. Así se vuelve a los datos del momento del cambio: **se pierde lo cargado después**.
+   Mientras no se borren, ocupan disco y permiten volver atrás: restaurar `APP_INSTANCE=<nombre viejo>` en `/srv/mi-comercio/.env.instance`, poner `COMPANY_NAME` como antes y desplegar. Así se vuelve a los datos del momento del cambio: **se pierde lo cargado después**.

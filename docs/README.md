@@ -27,6 +27,7 @@ Constitución → Contexto del agente → Spec → Clarificación → Plan → T
 | Specs | `specs/NNN-<nombre>/` | `spec.md` (QUÉ y POR QUÉ), `plan.md` (CÓMO, por entorno), `tasks.md` (solo si hay trabajo pendiente) |
 | Contrato REST | `../backend/docs/architecture/API-CONTRACT.md` | Fuente de los tipos TS. Se actualiza antes que el frontend |
 | Esquema y estructura | `../backend/docs/architecture/SCHEMA-DB.md`, `../backend/docs/architecture/README_ESTRUCTURE_BACKEND.md` | Tablas y capas del backend |
+| Guía del servidor | `SERVIDOR.md` | Cómo está armado el VPS: carpeta, archivos de variables, alias `dc`, acceso SSH y firewalls |
 | Deuda técnica | `DEUDA-TECNICA.md` | Decisiones postergadas a conciencia, con su riesgo y por dónde retomarlas |
 | Producción `[INFRA]` | `../deploy/README.md` (runbook), `../deploy/`, `../Dockerfile`, `../.github/workflows/ci.yml` | Despliegue en el VPS, CI/CD y operación (spec 001) |
 
@@ -34,7 +35,7 @@ Constitución → Contexto del agente → Spec → Clarificación → Plan → T
 
 | Spec | Estado |
 |---|---|
-| [`001-despliegue-vps-donweb`](specs/001-despliegue-vps-donweb/spec.md) | En implementación: 25 de 36 tareas hechas (fase A del repositorio completa; faltan las fases B y C, a cargo del usuario) |
+| [`001-despliegue-vps-donweb`](specs/001-despliegue-vps-donweb/spec.md) | En implementación: 26 de 37 tareas hechas (fase A del repositorio completa; faltan las fases B y C, a cargo del usuario) |
 
 ## Prompts por fase
 

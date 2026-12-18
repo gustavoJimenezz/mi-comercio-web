@@ -14,11 +14,11 @@
 # Regla: la plantilla HTTPS está activa si y solo si existe el certificado. Este
 # script la aplica la primera vez; deploy.sh la vuelve a aplicar en cada despliegue.
 #
-# APP_DIR cambia la carpeta de trabajo (por defecto /srv/pos), por ejemplo para probarlo local.
+# APP_DIR cambia la carpeta de trabajo (por defecto /srv/mi-comercio), por ejemplo para probarlo local.
 
 set -euo pipefail
 
-APP_DIR="${APP_DIR:-/srv/pos}"
+APP_DIR="${APP_DIR:-/srv/mi-comercio}"
 TEMPLATES_DIR="$APP_DIR/nginx/templates"
 HTTPS_ENABLED="$TEMPLATES_DIR/10-https.conf.template"
 HTTPS_DISABLED="$TEMPLATES_DIR/10-https.conf.template.disabled"

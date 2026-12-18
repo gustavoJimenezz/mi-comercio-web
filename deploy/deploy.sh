@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Despliegue del POS en el VPS (spec 001). Lo instala provision.sh en
-# /srv/pos/bin/deploy.sh con dueño root, y NO se actualiza desde GitHub: corre como
+# /srv/mi-comercio/bin/deploy.sh con dueño root, y NO se actualiza desde GitHub: corre como
 # root, y si GitHub pudiera reemplazarlo tendría control total del servidor (RF-19).
 #
 # El usuario deploy (GitHub Actions) solo puede correr este script con sudo. Por eso
@@ -25,13 +25,13 @@
 # nuevas, con lo que se cargó en ellas) y no hay respaldos. Sin --downgrade, la vuelta
 # atrás solo funciona si la versión anterior conoce la revisión actual de la base.
 #
-# APP_DIR cambia la carpeta de trabajo (por defecto /srv/pos), por ejemplo para probarlo local.
+# APP_DIR cambia la carpeta de trabajo (por defecto /srv/mi-comercio), por ejemplo para probarlo local.
 # LOCK_TIMEOUT: segundos que espera si hay otro despliegue en curso (por defecto 600).
 # HEALTH_TIMEOUT: segundos que espera a que la app responda (por defecto 30).
 
 set -euo pipefail
 
-APP_DIR="${APP_DIR:-/srv/pos}"
+APP_DIR="${APP_DIR:-/srv/mi-comercio}"
 LOCK_TIMEOUT="${LOCK_TIMEOUT:-600}"
 CONFIG_DIR="$APP_DIR/config"
 NGINX_IMAGE="nginx:stable-alpine"

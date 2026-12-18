@@ -195,14 +195,14 @@ jobs:
       - name: Enviar la configuración
         run: |
           tar -cz -C deploy compose.yml nginx mariadb \
-            | ssh -F "$SSH_DIR/config" vps sudo /srv/pos/bin/deploy.sh config "$GITHUB_SHA"
+            | ssh -F "$SSH_DIR/config" vps sudo /srv/mi-comercio/bin/deploy.sh config "$GITHUB_SHA"
 
       # La imagen viaja por stdin. deploy.sh la carga, verifica el nombre del
       # comercio, migra, levanta la app y espera el chequeo de salud (RF-14, RF-16).
       - name: Desplegar
         run: |
           docker save "$IMAGE" | gzip \
-            | ssh -F "$SSH_DIR/config" vps sudo /srv/pos/bin/deploy.sh deploy "$GITHUB_SHA"
+            | ssh -F "$SSH_DIR/config" vps sudo /srv/mi-comercio/bin/deploy.sh deploy "$GITHUB_SHA"
 
       # De punta a punta: DNS, nginx, TLS, la redirección a la ruta base y la app
       # (RF-1, RF-16, RF-27). La ruta base vive solo en el VPS: se toma de la

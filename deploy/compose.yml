@@ -1,9 +1,9 @@
-# Producción del POS en el VPS (spec 001). Vive en /srv/pos/compose.yml y llega
+# Producción del POS en el VPS (spec 001). Vive en /srv/mi-comercio/compose.yml y llega
 # con cada despliegue (RF-24). El docker-compose.yml de la raíz es solo para desarrollo.
 #
 # Siempre con:
-#   docker compose --project-directory /srv/pos --env-file .env --env-file .env.instance --env-file .env.image
-# (alias `dc` en deploy/README.md). Las rutas relativas son relativas a /srv/pos.
+#   docker compose --project-directory /srv/mi-comercio --env-file .env --env-file .env.instance --env-file .env.image
+# (alias `dc` en deploy/README.md). Las rutas relativas son relativas a /srv/mi-comercio.
 #
 # Nombre del proyecto (RF-26): APP_INSTANCE, el nombre del comercio normalizado
 # (ej. almacen-don-jose), vive en .env.instance y solo lo escriben `deploy.sh init`

@@ -148,4 +148,4 @@ Etiquetas: `[BE]` backend, `[FE]` frontend, `[INFRA]` servidor, despliegue y CI/
 ## Dudas abiertas
 Ninguna. Resueltas el 2026-12-17:
 - Dominio: el nombre de host del VPS, `vps-6785810-x.dattaweb.com`, con la ruta base `/mi-comercio` (RF-27 a RF-29).
-- Email de Let's Encrypt (`CERTBOT_EMAIL`): lo carga el operador en `/srv/pos/.env` al hacer T19; no se escribe en el repositorio.
+- Email de Let's Encrypt (`CERTBOT_EMAIL`): lo carga el operador en `/srv/mi-comercio/.env` al hacer T19; no se escribe en el repositorio.

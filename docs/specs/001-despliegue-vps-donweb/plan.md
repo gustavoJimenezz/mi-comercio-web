@@ -44,7 +44,7 @@ certbot: no corre siempre. Lo dispara un temporizador del host, que después rec
 Distribución en el VPS:
 
 ```
-/srv/pos/
+/srv/mi-comercio/
   compose.yml            # copia de deploy/compose.yml
   nginx/templates/       # copia de deploy/nginx/templates/
   mariadb/50-pos.cnf     # copia de deploy/mariadb/50-pos.cnf
@@ -60,7 +60,7 @@ Distribución en el VPS:
 
 Volúmenes con nombre (RF-23): `db_data` (datos de MariaDB), `avatars` (`AVATARS_DIR`), `letsencrypt` (certificados y cuenta ACME) y `certbot_webroot` (desafíos HTTP-01).
 
-Todos los comandos usan `docker compose --project-directory /srv/pos --env-file .env --env-file .env.instance --env-file .env.image`. Un alias en el runbook lo abrevia como `dc`. Los volúmenes y contenedores se llaman `<APP_INSTANCE>_<volumen>` y `<APP_INSTANCE>-<servicio>-1` (RF-26).
+Todos los comandos usan `docker compose --project-directory /srv/mi-comercio --env-file .env --env-file .env.instance --env-file .env.image`. Un alias en el runbook lo abrevia como `dc`. Los volúmenes y contenedores se llaman `<APP_INSTANCE>_<volumen>` y `<APP_INSTANCE>-<servicio>-1` (RF-26).
 
 ## Imagen de la app: `Dockerfile` (RF-9, RF-18)
 
@@ -113,7 +113,7 @@ Sin reemplazos: `backend.env` no puede definir `POS_COMPANY_NAME` (`deploy.sh co
 
 **Cambio de nombre** (los volúmenes no se pueden renombrar; caso límite «Cambio de nombre del cliente»):
 1. Se edita `COMPANY_NAME` en GitHub y se despliega.
-2. `deploy.sh deploy`, después de `docker load` y antes de parar la app, compara el nombre de la imagen con `.env.instance`. Si difieren, sale con código 1: «El nombre cambió de X a Y: correr `sudo /srv/pos/bin/deploy.sh rename <sha>`». El sitio sigue igual.
+2. `deploy.sh deploy`, después de `docker load` y antes de parar la app, compara el nombre de la imagen con `.env.instance`. Si difieren, sale con código 1: «El nombre cambió de X a Y: correr `sudo /srv/mi-comercio/bin/deploy.sh rename <sha>`». El sitio sigue igual.
 3. `deploy.sh rename <sha>`, que corre el operador:
    - `docker compose -p <viejo> down`, sin `-v`;
    - por cada volumen (`db_data`, `avatars`, `letsencrypt` y `certbot_webroot`), crea `<nuevo>_<volumen>` y copia con `docker run --rm --entrypoint cp -v <viejo>_<vol>:/from:ro -v <nuevo>_<vol>:/to mariadb:10.11 -a /from/. /to/`. Después compara la cantidad de archivos y el tamaño;
@@ -128,7 +128,7 @@ El tag de la imagen, `pos-app:<sha>`, queda genérico: es interno del VPS y lo u
 
 El POS se sirve en `https://<dominio>/mi-comercio/`. El dominio es el nombre de host del VPS (`vps-6785810-x.dattaweb.com`).
 
-**Fuente única: `APP_BASE_PATH=/mi-comercio` en `/srv/pos/.env`.** De ahí salen:
+**Fuente única: `APP_BASE_PATH=/mi-comercio` en `/srv/mi-comercio/.env`.** De ahí salen:
 - **nginx:** las plantillas usan `${APP_BASE_PATH}`;
 - **el backend:** compose arma `PUBLIC_BASE_URL=https://${APP_DOMAIN}${APP_BASE_PATH}` en el `environment` de `app`, que le gana a `env_file`. `backend.env` ya no define `PUBLIC_BASE_URL`, y `deploy.sh config` corta si la encuentra, igual que con `POS_COMPANY_NAME`: así no hay dos valores que puedan quedar distintos.
 
@@ -198,12 +198,12 @@ Se corre una vez como root en un Debian o Ubuntu recién instalado. Se puede vol
 - Crea un swap de 1 GB con `vm.swappiness=10`.
 - Crea el usuario `deploy` (**fuera del grupo `docker`**, que equivale a root, y con la contraseña bloqueada), con `~/.ssh` en 700 y `authorized_keys` en 600, vacío. La clave pública de `deploy` la carga el operador siguiendo el runbook.
 - Con `--ssh-endurecido` crea además `operador` (con sudo y contraseña) y le copia las claves de root. Sin la opción, el operador administra como root (RF-7, DT-1).
-- Crea `/srv/pos` con sus subcarpetas, copia la configuración e instala `deploy.sh` en `/srv/pos/bin/`, con dueño root y permisos 755.
+- Crea `/srv/mi-comercio` con sus subcarpetas, copia la configuración e instala `deploy.sh` en `/srv/mi-comercio/bin/`, con dueño root y permisos 755.
 
 **Parte 2: seguridad y servicios**
 - **Firewall (RF-6):** nftables en una tabla propia `inet app_filter` (`deploy/nftables/app_filter.nft`), **sin `flush ruleset`** para no borrar las reglas que crea Docker. Solo deja entrar a 22, 80 y 443, conexiones establecidas, loopback e ICMP (imprescindible en IPv6). La carga `app-firewall.service` al bootear, ordenado después de `nftables.service`, cuya configuración por defecto vacía todo el ruleset. Aunque el firewall falle, ni MariaDB ni la app publican puertos.
 - **SSH (RF-7):** por ahora **no se toca**: el operador administra como root con la contraseña de DonWeb (decisión del operador del 2026-12-17; deuda técnica DT-1 en `docs/DEUDA-TECNICA.md`). `deploy` no puede entrar con contraseña porque la tiene bloqueada (`passwd -l`): solo con su clave `restrict`. El endurecimiento queda implementado detrás de `provision.sh --ssh-endurecido`: `deploy/ssh/10-app.conf` en `sshd_config.d/`: `PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitRootLogin no` y `AllowUsers operador deploy`. El prefijo `10-` le gana a `50-cloud-init.conf`. Antes de tocar nada verifica que `operador` tenga una clave y contraseña; valida con `sshd -t` y confirma los valores efectivos con `sshd -T`.
-- **sudoers (RF-19):** `deploy ALL=(root) NOPASSWD: /srv/pos/bin/deploy.sh`, sin ningún otro permiso.
+- **sudoers (RF-19):** `deploy ALL=(root) NOPASSWD: /srv/mi-comercio/bin/deploy.sh`, sin ningún otro permiso.
 - Instala y habilita `app-certbot-renew.timer`.
 - Corre `apt-get clean`.
 
@@ -228,8 +228,8 @@ Se dispara con `push` a cualquier rama y con `pull_request`.
 - Pasos:
   1. Corta si `vars.COMPANY_NAME` está vacía y corre `docker build --build-arg COMPANY_NAME="${{ vars.COMPANY_NAME }}" -t pos-app:${{ github.sha }} .` (RF-18, RF-26).
   2. Configura SSH con `VPS_SSH_KEY` (archivo temporal con permisos 600, que nunca se imprime) y `VPS_KNOWN_HOSTS`.
-  3. `tar -cz -C deploy compose.yml nginx mariadb | ssh deploy@$VPS_HOST sudo /srv/pos/bin/deploy.sh config <sha>`: sube y valida la configuración de esa versión (RF-24). Si es inválida, el job termina en rojo antes de tocar nada.
-  4. `docker save pos-app:<sha> | gzip | ssh deploy@$VPS_HOST sudo /srv/pos/bin/deploy.sh deploy <sha>`: la imagen viaja por stdin, sin registry, y `deploy` aplica la configuración ya validada.
+  3. `tar -cz -C deploy compose.yml nginx mariadb | ssh deploy@$VPS_HOST sudo /srv/mi-comercio/bin/deploy.sh config <sha>`: sube y valida la configuración de esa versión (RF-24). Si es inválida, el job termina en rojo antes de tocar nada.
+  4. `docker save pos-app:<sha> | gzip | ssh deploy@$VPS_HOST sudo /srv/mi-comercio/bin/deploy.sh deploy <sha>`: la imagen viaja por stdin, sin registry, y `deploy` aplica la configuración ya validada.
   5. `curl -fsSL https://<dominio>/` sigue la redirección hasta la ruta base y toma la URL final (`%{url_effective}`); después `curl -fsS <URL final>api/auth/device`. Prueban de punta a punta nginx, TLS, la redirección de la raíz y la app (RF-1, RF-16, RF-27), sin repetir la ruta base en GitHub.
 - Si cualquier paso falla, el job queda en rojo y el despliegue figura como fallido en GitHub (RF-15).
 
@@ -237,7 +237,7 @@ Se dispara con `push` a cualquier rama y con `pull_request`.
 
 **`init "<nombre>"`** (RF-26): normaliza el nombre, escribe `.env.instance` (si ya existe con otro valor, sale con código 1 y remite a `rename`) y crea `.env.image` vacío si falta. Los demás subcomandos salen con código 1 si falta `.env.instance`.
 
-**`config <sha>`** (RF-24): toma el `flock` y descomprime desde stdin en `/srv/pos/config/<sha>.staged/`. Corta si `backend.env` define `POS_COMPANY_NAME` (RF-26) o `PUBLIC_BASE_URL` (RF-27), y si `APP_BASE_PATH` de `.env` no cumple el formato. Después valida, sin tocar nada de lo que está corriendo:
+**`config <sha>`** (RF-24): toma el `flock` y descomprime desde stdin en `/srv/mi-comercio/config/<sha>.staged/`. Corta si `backend.env` define `POS_COMPANY_NAME` (RF-26) o `PUBLIC_BASE_URL` (RF-27), y si `APP_BASE_PATH` de `.env` no cumple el formato. Después valida, sin tocar nada de lo que está corriendo:
 - `docker compose -f config/<sha>.staged/compose.yml config -q`;
 - `nginx -t` en un contenedor temporal `nginx:stable-alpine`, con las plantillas nuevas, el volumen `letsencrypt` en solo lectura, `APP_DOMAIN` y `APP_BASE_PATH`. La imagen renderiza las plantillas antes de correr `nginx -t`.
 
@@ -245,15 +245,15 @@ Si las dos validaciones pasan, renombra la carpeta a `config/<sha>/`. Si alguna 
 
 **Validaciones de seguridad de `config`** (corre como root con datos de GitHub, RF-19):
 - El tar se revisa antes de extraerlo: tope de 5 MB, solo archivos y carpetas comunes (sin enlaces) y solo rutas de una lista permitida (`compose.yml`, `nginx/templates/*`, `mariadb/*.cnf`).
-- El `compose.yml` normalizado no puede pedir `privileged`, `network_mode`/`pid`/`ipc`/`uts`/`userns_mode: host`, `cap_add`, `devices` ni `security_opt`, ni montar rutas del host fuera de `/srv/pos/nginx` y `/srv/pos/mariadb`. Sin esto, un `compose.yml` del repo daría root sobre el VPS.
+- El `compose.yml` normalizado no puede pedir `privileged`, `network_mode`/`pid`/`ipc`/`uts`/`userns_mode: host`, `cap_add`, `devices` ni `security_opt`, ni montar rutas del host fuera de `/srv/mi-comercio/nginx` y `/srv/mi-comercio/mariadb`. Sin esto, un `compose.yml` del repo daría root sobre el VPS.
 - La versión tiene que ser un sha válido, y `.env.instance` tiene que existir.
 
 **`deploy <sha>`:**
-1. `flock -n /srv/pos/deploy.lock`, o espera hasta 10 minutos (RF-17).
+1. `flock -n /srv/mi-comercio/deploy.lock`, o espera hasta 10 minutos (RF-17).
 2. Recibe la imagen desde stdin en un archivo en disco y, **antes** de `docker load`, revisa que `manifest.json` e `index.json` traigan solo el tag `pos-app:<sha>`: `docker load` pisa cualquier tag del archivo, y una imagen con el nombre de `nginx` o `mariadb` reemplazaría a las oficiales. Verifica que existan `pos-app:<sha>` y `config/<sha>/`. Compara el nombre normalizado de la imagen con `.env.instance`; si difieren, sale con código 1 sin parar nada y remite a `rename` (RF-26).
 3. Guarda el tag activo de `.env.image` como `PREV`.
 4. `docker compose stop app`. Acá empieza el corte, aceptado por la spec.
-5. Copia `config/<sha>/` sobre `/srv/pos/` (`compose.yml`, `nginx/templates/`, `mariadb/50-pos.cnf`). Antes compara sumas de verificación para saber qué cambió (RF-24). Si cambió `50-pos.cnf`, recrea MariaDB con `docker compose up -d --wait --force-recreate mariadb`, porque el archivo se monta suelto y un `restart` seguiría viendo el viejo. Aprovecha el corte.
+5. Copia `config/<sha>/` sobre `/srv/mi-comercio/` (`compose.yml`, `nginx/templates/`, `mariadb/50-pos.cnf`). Antes compara sumas de verificación para saber qué cambió (RF-24). Si cambió `50-pos.cnf`, recrea MariaDB con `docker compose up -d --wait --force-recreate mariadb`, porque el archivo se monta suelto y un `restart` seguiría viendo el viejo. Aprovecha el corte.
 6. Corre `APP_IMAGE_TAG=<sha> docker compose run --rm migrate` (RF-14). Si falla, vuelve a aplicar `config/<PREV>/`, levanta `app` con `PREV` y sale con código 1 (RF-15). La versión anterior solo arranca si la migración no llegó a aplicarse; si no, el runbook explica la recuperación (caso límite «Migración fallida»).
 7. Escribe `APP_IMAGE_TAG=<sha>` en `.env.image` y corre `docker compose up -d app`.
 8. Chequeo de salud: hasta 30 segundos esperando que `docker compose exec -T app python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/auth/device')"` responda. `GET /api/auth/device` responde 200 sin sesión y ya está en el contrato, así que no hace falta un endpoint nuevo. Si no responde, sale con código 1 (RF-16, RF-15).
@@ -282,9 +282,9 @@ Un ruleset de GitHub sobre `main`, configurado a mano y documentado en el runboo
 ## Secretos (RF-19)
 
 - Secretos del entorno `production`: `VPS_HOST`, `VPS_SSH_KEY` (clave nueva, solo para el usuario `deploy`) y `VPS_KNOWN_HOSTS` (huella del servidor).
-- Variables (no secretas): `APP_DOMAIN` y `COMPANY_NAME` (RF-26). La ruta base no va en GitHub: vive en `/srv/pos/.env` (RF-27).
+- Variables (no secretas): `APP_DOMAIN` y `COMPANY_NAME` (RF-26). La ruta base no va en GitHub: vive en `/srv/mi-comercio/.env` (RF-27).
 - El entorno `production` solo acepta despliegues desde `main`. Los PR de forks no reciben secretos.
-- Los secretos de la app y de MariaDB **no pasan por GitHub**: viven solo en `/srv/pos/.env` y `/srv/pos/backend.env`.
+- Los secretos de la app y de MariaDB **no pasan por GitHub**: viven solo en `/srv/mi-comercio/.env` y `/srv/mi-comercio/backend.env`.
 - El usuario `deploy` no está en el grupo `docker` y solo puede ejecutar `deploy.sh` con sudo.
 - Su clave pública se carga en `~deploy/.ssh/authorized_keys` con la opción `restrict`, que desactiva reenvío de puertos, agente, X11 y terminal interactiva. GitHub solo puede correr comandos sueltos por SSH, y el único con sudo es `deploy.sh`.
 - `deploy.sh` no se sincroniza desde GitHub. Corre como root, así que si GitHub pudiera reemplazarlo, tendría control total del servidor.
@@ -382,7 +382,7 @@ Un ruleset de GitHub sobre `main`, configurado a mano y documentado en el runboo
 - **Sin conflictos con las constituciones.** Raíz §7: la verificación conjunta corre en la CI. Backend §8: RF-5 y RF-25 tienen sus tests. Frontend §10: no se agregan tests de frontend.
 - [NECESITA ACLARACIÓN] Confirmar que las imágenes base (`python`, `node`, `mariadb`, `nginx`, `certbot`), el repositorio oficial de Docker y las acciones oficiales de GitHub no cuentan como «dependencias nuevas» para la regla de aprobación.
 - **Nombre de host del proveedor.** `dattaweb.com` no está en la Public Suffix List, así que, para Let's Encrypt, todos los clientes de DonWeb comparten el cupo semanal de certificados nuevos. Si `init-cert.sh` falla por límite de cupo («too many certificates»), se reintenta días después. Las renovaciones no consumen ese cupo.
-- Resuelto (2026-12-17): el email de Let's Encrypt (`CERTBOT_EMAIL`) lo carga el operador en `/srv/pos/.env` en T19 y no va en el repositorio; Let's Encrypt lo pide para registrar la cuenta.
+- Resuelto (2026-12-17): el email de Let's Encrypt (`CERTBOT_EMAIL`) lo carga el operador en `/srv/mi-comercio/.env` en T19 y no va en el repositorio; Let's Encrypt lo pide para registrar la cuenta.
 
 ## Cobertura de RF
 
