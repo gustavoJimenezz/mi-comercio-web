@@ -94,7 +94,7 @@ done
 APP_DOMAIN="$(read_env APP_DOMAIN)"
 CERTBOT_EMAIL="$(read_env CERTBOT_EMAIL)"
 [[ -n "$APP_DOMAIN" ]] || die "APP_DOMAIN está vacío en $APP_DIR/.env."
-[[ -n "$CERTBOT_EMAIL" ]] || die "CERTBOT_EMAIL está vacío en $APP_DIR/.env: recibe los avisos de vencimiento."
+[[ -n "$CERTBOT_EMAIL" ]] || die "CERTBOT_EMAIL está vacío en $APP_DIR/.env: Let's Encrypt lo pide para registrar la cuenta."
 
 # --- Certificado existente ------------------------------------------------------
 if cert_exists; then

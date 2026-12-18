@@ -43,6 +43,7 @@ cd frontend && npm install && npm run dev   # http://localhost:5173 (proxy /api 
 - La base se llama `comercio-db`. El usuario de la app se crea solo al inicializar un volumen vacío; root queda para administrar y nunca va en `DATABASE_URL`.
 - El backend no migra al arrancar: si el esquema no está en la última revisión, se detiene y pide correr `alembic upgrade head`. Detalle de las migraciones en [`backend/alembic/README`](backend/alembic/README).
 - En producción, `npm run build` genera `frontend/dist/` y FastAPI lo sirve desde el mismo origen que la API.
+- Producción (VPS con Docker, nginx, HTTPS y despliegue automático desde GitHub): el POS queda en `https://<dominio>/mi-comercio/` (la ruta base se configura en el servidor). Ver el runbook [`deploy/README.md`](deploy/README.md).
 - La migración inicial crea el usuario `Administrador` (PIN `1234`, **cambiarlo antes de usar en producción**), la categoría `General`, los medios de pago Efectivo, Débito y Transferencia, y el modo de negocio `SIMPLE`.
 
 ## Comandos

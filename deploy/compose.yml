@@ -62,6 +62,7 @@ services:
     restart: unless-stopped  # RF-20, RF-21. Si arranca antes que MariaDB, falla y se reintenta.
     # Secretos de la app (RF-8, RF-19). POS_COMPANY_NAME no se pasa: viene de la
     # imagen (COMPANY_NAME), para que el nombre tenga una sola fuente (RF-26).
+    # Lo que va en `environment` le gana a backend.env.
     env_file: backend.env
     environment:
       <<: *tz
@@ -69,6 +70,9 @@ services:
       POS_PORT: "8000"
       POS_WORKERS: "1"  # 1 GB de RAM: un solo proceso
       AVATARS_DIR: /data/avatars
+      # URL pública con la ruta base (RF-5, RF-27, RF-28): una sola fuente, .env. El
+      # backend saca de acá la ruta de las cookies, las redirecciones y el callback de Google.
+      PUBLIC_BASE_URL: "https://${APP_DOMAIN:?falta APP_DOMAIN en .env}${APP_BASE_PATH:?falta APP_BASE_PATH en .env}"
     volumes:
       - avatars:/data/avatars  # avatares de usuarios (RF-23)
     # SIGTERM: uvicorn termina los pedidos en curso antes de parar.
@@ -86,6 +90,7 @@ services:
     environment:
       <<: *tz
       APP_DOMAIN: ${APP_DOMAIN:?falta APP_DOMAIN en .env}
+      APP_BASE_PATH: ${APP_BASE_PATH:?falta APP_BASE_PATH en .env}  # ruta base del POS (RF-27)
       # envsubst solo reemplaza las variables APP_*: las de nginx ($host,
       # $request_uri...) quedan intactas en las plantillas.
       NGINX_ENVSUBST_FILTER: "^APP_"

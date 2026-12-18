@@ -1,0 +1,227 @@
+# CI/CD del POS (spec 001). Corre en cada push y en cada pull request.
+# - `backend` y `frontend` (RF-10) son los checks obligatorios del ruleset de `main`
+#   (T21): si se les cambia el nombre, hay que actualizar el ruleset.
+# - `deploy` (RF-13) corre solo con un push a `main` (un merge), con los dos en verde.
+#
+# Sin `concurrency` a nivel de workflow: un cancel-in-progress cancelaría también
+# un despliegue en curso (el job `deploy` tiene su propio grupo).
+#
+# `shell: bash` en todos los jobs: así GitHub corre los pasos con `-eo pipefail`.
+# Sin pipefail, en `docker save | gzip | ssh ...` solo cuenta el último comando.
+
+name: CI
+
+on: [push, pull_request]
+
+# Mínimo necesario: leer el código. Ningún job escribe en el repositorio.
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend
+
+    # La misma versión de MariaDB que desarrollo y producción. Las credenciales son
+    # de una base descartable que solo existe durante el job: no son secretos.
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root-ci
+          MARIADB_DATABASE: comercio_ci
+          MARIADB_USER: pos_ci
+          MARIADB_PASSWORD: pos_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      DATABASE_URL: mysql+pymysql://pos_ci:pos_ci@127.0.0.1:3306/comercio_ci?charset=utf8mb4
+      # Tests con la marca `integration` (hoy no hay): usan la misma base.
+      POS_TEST_DB_URL: mysql+pymysql://pos_ci:pos_ci@127.0.0.1:3306/comercio_ci?charset=utf8mb4
+      POETRY_VIRTUALENVS_IN_PROJECT: "true"
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Instalar Poetry
+        run: python -m pip install --disable-pip-version-check poetry==1.8.5
+
+      # Entorno virtual en backend/.venv, reutilizado mientras no cambie poetry.lock.
+      - uses: actions/cache@v6
+        with:
+          path: backend/.venv
+          key: venv-${{ runner.os }}-py3.12-${{ hashFiles('backend/poetry.lock') }}
+
+      - name: Instalar dependencias
+        run: poetry install --no-interaction
+
+      # Las migraciones contra una base real, antes de que lleguen a producción
+      # (caso límite «CI en verde pero fallo en el VPS»).
+      - name: Migraciones
+        run: poetry run alembic upgrade head
+
+      - name: Tests
+        run: poetry run pytest
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # La misma versión de Node que la etapa `frontend` del Dockerfile.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+  deploy:
+    needs: [backend, frontend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # GitHub registra en «Deployments» qué commit quedó en producción (RF-16). Los
+    # secretos y variables de abajo son del entorno, limitado a `main` (T20).
+    environment:
+      name: production
+      # La raíz redirige a la ruta base (APP_BASE_PATH del VPS, RF-27).
+      url: https://${{ vars.APP_DOMAIN }}/
+    # Un merge que llega durante un despliegue espera a que termine (RF-17). Si
+    # llegan varios, GitHub deja solo el último en espera: incluye a los anteriores.
+    # deploy.sh también toma un lock en el servidor.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    # Variables y secretos pasan a los scripts por el entorno, nunca escritos dentro
+    # del script con una expresión de GitHub: así un valor con comillas o `$( )` no
+    # se ejecuta como código.
+    env:
+      IMAGE: pos-app:${{ github.sha }}
+      APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+      COMPANY_NAME: ${{ vars.COMPANY_NAME }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Verificar la configuración del entorno
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          missing=0
+          for name in COMPANY_NAME APP_DOMAIN VPS_HOST VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            if [[ -z "${!name//[[:space:]]/}" ]]; then
+              echo "::error::Falta $name en el entorno production de GitHub (runbook, paso 7)."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      # El nombre del comercio viaja dentro de la imagen (RF-26). Sin registry: la
+      # imagen se construye acá y viaja por SSH (RF-18).
+      - name: Construir la imagen
+        run: docker build --build-arg COMPANY_NAME="$COMPANY_NAME" -t "$IMAGE" .
+
+      # La clave va a un archivo temporal del runner con permisos 600 y nunca se
+      # imprime (sin `set -x`, sin `cat`). El último paso lo borra aunque algo falle.
+      - name: Configurar SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          # RUNNER_TEMP: carpeta temporal del runner, que se vacía al terminar el job.
+          SSH_DIR="$RUNNER_TEMP/ssh"
+          echo "SSH_DIR=$SSH_DIR" >> "$GITHUB_ENV"
+          umask 077
+          mkdir -p "$SSH_DIR"
+          printf '%s\n' "$VPS_SSH_KEY" > "$SSH_DIR/deploy_key"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$SSH_DIR/known_hosts"
+          chmod 600 "$SSH_DIR/deploy_key" "$SSH_DIR/known_hosts"
+          # Solo la huella cargada en VPS_KNOWN_HOSTS: si el servidor presenta otra,
+          # la conexión se corta (StrictHostKeyChecking).
+          cat > "$SSH_DIR/config" <<EOF
+          Host vps
+            HostName $VPS_HOST
+            User deploy
+            IdentityFile $SSH_DIR/deploy_key
+            IdentitiesOnly yes
+            UserKnownHostsFile $SSH_DIR/known_hosts
+            StrictHostKeyChecking yes
+            BatchMode yes
+            ConnectTimeout 20
+            ServerAliveInterval 30
+            ServerAliveCountMax 6
+          EOF
+
+      # Sube y valida la configuración de esta versión (RF-24). Si es inválida, el
+      # job queda en rojo antes de tocar nada de lo que corre.
+      - name: Enviar la configuración
+        run: |
+          tar -cz -C deploy compose.yml nginx mariadb \
+            | ssh -F "$SSH_DIR/config" vps sudo /srv/pos/bin/deploy.sh config "$GITHUB_SHA"
+
+      # La imagen viaja por stdin. deploy.sh la carga, verifica el nombre del
+      # comercio, migra, levanta la app y espera el chequeo de salud (RF-14, RF-16).
+      - name: Desplegar
+        run: |
+          docker save "$IMAGE" | gzip \
+            | ssh -F "$SSH_DIR/config" vps sudo /srv/pos/bin/deploy.sh deploy "$GITHUB_SHA"
+
+      # De punta a punta: DNS, nginx, TLS, la redirección a la ruta base y la app
+      # (RF-1, RF-16, RF-27). La ruta base vive solo en el VPS: se toma de la
+      # redirección de la raíz, sin repetirla en GitHub.
+      - name: Probar el sitio
+        run: |
+          probe() {
+            curl -fsS --retry 5 --retry-delay 3 --retry-all-errors --max-time 15 \
+              --proto =https --proto-redir =https "$@"
+          }
+          site="$(probe -L -o /dev/null -w '%{url_effective}' "https://$APP_DOMAIN/")"
+          echo "https://$APP_DOMAIN/ -> $site"
+          # Tiene que quedar en una ruta base con barra final: el frontend usa rutas relativas.
+          if [[ "$site" != "https://$APP_DOMAIN/"?*/ ]]; then
+            echo "::error::la raíz no redirige a una ruta base con barra final: $site"
+            exit 1
+          fi
+          probe -o /dev/null -w "${site}api/auth/device -> %{http_code}\n" "${site}api/auth/device"
+
+      - name: Borrar la clave SSH
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/ssh"
