@@ -131,7 +131,7 @@ jobs:
     # del script con una expresión de GitHub: así un valor con comillas o `$( )` no
     # se ejecuta como código.
     env:
-      IMAGE: pos-app:${{ github.sha }}
+      IMAGE: mi-comercio:${{ github.sha }}
       APP_DOMAIN: ${{ vars.APP_DOMAIN }}
       COMPANY_NAME: ${{ vars.COMPANY_NAME }}
       # Puerto SSH del VPS: en DonWeb, 5189. Vacía = 22.

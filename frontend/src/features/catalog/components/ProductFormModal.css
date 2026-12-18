@@ -23,6 +23,5 @@
 .product-form-unit { width: 72px; }
 .product-form-mono { font-family: ui-monospace, "Cascadia Mono", "Ubuntu Mono", monospace; }
 .product-form-price { background: var(--primary-light); color: var(--primary); font-weight: 700; }
-.product-form-stock { font-weight: 600; padding-right: 8px; }
 
 .product-form-hint { margin-top: 8px; font-size: 12px; color: var(--warning); }

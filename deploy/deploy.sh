@@ -9,7 +9,7 @@
 # Uso:
 #   deploy.sh init "<nombre del comercio>"   prepara .env.instance y .env.image (una vez, antes del primer despliegue)
 #   deploy.sh config <sha> < config.tar.gz   recibe y valida la configuración de una versión (RF-24)
-#   deploy.sh deploy <sha> < imagen.tar.gz   carga la imagen pos-app:<sha>, migra y la pone en marcha
+#   deploy.sh deploy <sha> < imagen.tar.gz   carga la imagen mi-comercio:<sha>, migra y la pone en marcha
 #   deploy.sh rollback <sha> [--downgrade <revisión>]
 #                                            vuelve a una versión anterior que siga en el servidor (RF-15)
 #   deploy.sh rename <sha>                   aplica un cambio de nombre del comercio (RF-26)
@@ -38,7 +38,7 @@ NGINX_IMAGE="nginx:stable-alpine"
 HTTPS_TEMPLATE="10-https.conf.template"
 MAX_CONFIG_BYTES=$((5 * 1024 * 1024))
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-30}"
-IMAGE_REPO="pos-app"
+IMAGE_REPO="mi-comercio"
 MAX_IMAGE_BYTES=$((2 * 1024 * 1024 * 1024))
 KEEP_VERSIONS=3
 # Volúmenes del proyecto (compose.yml) e imagen auxiliar para copiarlos en `rename`:
@@ -297,7 +297,7 @@ cmd_config() {
 # --- deploy ---------------------------------------------------------------------
 
 # Recibe por stdin el `docker save | gzip` y lo carga. Antes de cargarlo revisa que
-# traiga solo el tag pos-app:<sha>: `docker load` pisa cualquier tag que venga en el
+# traiga solo el tag mi-comercio:<sha>: `docker load` pisa cualquier tag que venga en el
 # archivo, y una imagen llamada nginx:stable-alpine o mariadb:10.11 reemplazaría a
 # las oficiales que usa el servidor.
 receive_image() {
@@ -493,7 +493,7 @@ read_domain() {
         || die "APP_BASE_PATH='$BASE_PATH' en $APP_DIR/.env no es válida: tiene que empezar con /, sin barra final, solo minúsculas, números y guiones (ej. /mi-comercio)."
 }
 
-# Conserva KEEP_VERSIONS versiones (imagen pos-app y carpeta config/), incluida la
+# Conserva KEEP_VERSIONS versiones (imagen mi-comercio y carpeta config/), incluida la
 # activa aunque sea vieja (RF-22). El orden es el de llegada de config/<sha>, o sea
 # el de los despliegues: la fecha de construcción de la imagen no sirve (un build
 # reproducible o que solo cambia etiquetas la repite). Una carpeta recién recibida

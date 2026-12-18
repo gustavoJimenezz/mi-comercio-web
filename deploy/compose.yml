@@ -45,7 +45,7 @@ services:
   migrate:
     # Sin .env.image (antes del primer despliegue) el tag es `sin-version`: la
     # imagen no existe y el servicio falla con un error claro, sin tocar nada.
-    image: pos-app:${APP_IMAGE_TAG:-sin-version}
+    image: mi-comercio:${APP_IMAGE_TAG:-sin-version}
     pull_policy: never  # la imagen llega por `docker load`, no hay registry (RF-18)
     command: ["alembic", "upgrade", "head"]
     env_file: backend.env
@@ -57,7 +57,7 @@ services:
     restart: "no"
 
   app:
-    image: pos-app:${APP_IMAGE_TAG:-sin-version}
+    image: mi-comercio:${APP_IMAGE_TAG:-sin-version}
     pull_policy: never
     restart: unless-stopped  # RF-20, RF-21. Si arranca antes que MariaDB, falla y se reintenta.
     # Secretos de la app (RF-8, RF-19). POS_COMPANY_NAME no se pasa: viene de la

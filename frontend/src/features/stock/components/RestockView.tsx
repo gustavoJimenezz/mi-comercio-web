@@ -1,25 +1,45 @@
 /**
- * Admin › Reponer stock: reposición rápida por código de barras.
+ * Admin › Reponer stock: reposición rápida.
  *
- * Se escanea o tipea el código y Enter: el producto se elige solo y el foco pasa a la cantidad.
- * Enter suma la cantidad (`RESTOCK`) y el foco vuelve al código para el siguiente producto.
- * Esc en la cantidad descarta el producto elegido.
+ * El buscador acepta el código de barras (escáner + Enter) o el nombre, la presentación o la
+ * categoría, como el buscador del POS: muestra coincidencias mientras se escribe, ↑/↓ resaltan
+ * y Enter o clic eligen. Al elegir, el foco pasa a la cantidad. Enter suma la cantidad
+ * (`RESTOCK`) y el foco vuelve al buscador para el siguiente producto.
+ * Esc en el buscador lo limpia; Esc en la cantidad descarta el producto elegido.
  */
 
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { parseScaled } from '../../../shared/lib/decimal'
 import { formatTime } from '../../../shared/lib/dates'
 import { formatQuantity } from '../../../shared/lib/format'
 import { isFractionalUnit } from '../../../shared/lib/units'
+import { useProductSearch } from '../../sales'
 import { addToStock, useRestock } from '../hooks/useRestock'
+import type { VariantResponse } from '../types'
 import './RestockView.css'
 
+const LISTBOX_ID = 'restock-search-results'
+
+function optionId(variant: VariantResponse): string {
+  return `${LISTBOX_ID}-${variant.variant_id}`
+}
+
 export function RestockView() {
-  const [barcode, setBarcode] = useState('')
   const [quantity, setQuantity] = useState('')
-  const barcodeRef = useRef<HTMLInputElement>(null)
   const quantityRef = useRef<HTMLInputElement>(null)
-  const { variant, looking, saving, error, lastRecord, records, lookup, restock, clear } = useRestock()
+  const { variant, saving, error, lastRecord, records, select, restock, clear } = useRestock()
+
+  const handleSelect = useCallback(
+    (found: VariantResponse) => {
+      setQuantity('')
+      select(found)
+    },
+    [select],
+  )
+  const search = useProductSearch({ onSelect: handleSelect })
+  const { inputRef: searchRef, query, results, highlighted, status, open } = search
+  const activeResult = open && highlighted >= 0 ? results[highlighted] : undefined
+  const showDropdown = open && query.trim() !== ''
 
   const fractional = variant ? isFractionalUnit(variant.unit) : false
   const quantityMilli = variant ? parseScaled(quantity, fractional ? 3 : 0) : null
@@ -28,24 +48,16 @@ export function RestockView() {
   const validQuantity = milli !== null && milli > 0
   const previewStock = variant && validQuantity ? addToStock(variant.stock, milli) : null
 
-  useEffect(() => {
-    barcodeRef.current?.focus()
-  }, [])
-
-  // Al elegir un producto el foco pasa a la cantidad; al soltarlo, vuelve al código.
+  // Al elegir un producto el foco pasa a la cantidad; al soltarlo, vuelve al buscador.
   useEffect(() => {
     if (variant) quantityRef.current?.focus()
-    else barcodeRef.current?.focus()
-  }, [variant])
+    else searchRef.current?.focus()
+  }, [variant, searchRef])
 
-  const handleLookup = async (e: FormEvent) => {
-    e.preventDefault()
-    const code = barcode.trim()
-    if (!code) return
-    setQuantity('')
-    await lookup(code)
-    setBarcode('')
-  }
+  useEffect(() => {
+    if (!activeResult) return
+    document.getElementById(optionId(activeResult))?.scrollIntoView({ block: 'nearest' })
+  }, [activeResult])
 
   const handleRestock = async (e: FormEvent) => {
     e.preventDefault()
@@ -68,24 +80,71 @@ export function RestockView() {
       </header>
 
       <div className="card restock-panel">
-        <form className="restock-form" onSubmit={(e) => void handleLookup(e)}>
-          <label className="form-label" htmlFor="restock-barcode">
-            Código de barras
+        <div className="restock-form">
+          <label className="form-label" htmlFor="restock-search">
+            Buscar producto
           </label>
-          <input
-            id="restock-barcode"
-            ref={barcodeRef}
-            type="text"
-            inputMode="numeric"
-            className="input input-lg restock-mono"
-            placeholder="Escaneá o escribí el código y Enter"
-            autoComplete="off"
-            value={barcode}
-            onChange={(e) => setBarcode(e.target.value)}
-          />
-        </form>
+          <div className="restock-search-field">
+            <input
+              id="restock-search"
+              ref={searchRef}
+              type="text"
+              className="input input-lg restock-search-input"
+              placeholder="Escaneá el código o buscá por nombre o categoría…"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={showDropdown}
+              aria-controls={LISTBOX_ID}
+              aria-activedescendant={activeResult ? optionId(activeResult) : undefined}
+              autoComplete="off"
+              spellCheck={false}
+              value={query}
+              onChange={(e) => search.handleChange(e.target.value)}
+              onKeyDown={search.handleKeyDown}
+              onFocus={() => results.length > 0 && search.setOpen(true)}
+              onBlur={() => search.setOpen(false)}
+            />
+            {status === 'loading' && <span className="restock-search-spinner">Buscando…</span>}
 
-        {looking && <p className="restock-hint">Buscando…</p>}
+            {showDropdown && (
+              <div className="restock-search-results">
+                {status === 'error' && <p className="restock-search-message is-error">{search.error}</p>}
+                {status === 'ready' && results.length === 0 && (
+                  <p className="restock-search-message">Sin resultados para “{search.resultsQuery}”.</p>
+                )}
+                {results.length > 0 && (
+                  <ul id={LISTBOX_ID} role="listbox" aria-label="Resultados de búsqueda">
+                    {results.map((result, index) => (
+                      <li
+                        key={result.variant_id}
+                        id={optionId(result)}
+                        role="option"
+                        aria-selected={index === highlighted}
+                        className={`restock-search-item${index === highlighted ? ' is-highlighted' : ''}`}
+                        // mousedown con preventDefault: el input no pierde el foco.
+                        onMouseDown={(e) => e.preventDefault()}
+                        onMouseEnter={() => search.setHighlighted(index)}
+                        onClick={() => search.select(result)}
+                      >
+                        <span className="restock-search-item-main">
+                          <span className="restock-search-item-name">{result.display_name}</span>
+                          {result.category_name && (
+                            <span className="restock-search-item-category">{result.category_name}</span>
+                          )}
+                        </span>
+                        {result.barcode && <span className="restock-search-item-barcode">{result.barcode}</span>}
+                        <span className={`restock-search-item-stock${result.is_low_stock ? ' is-low' : ''}`}>
+                          Stock: {formatQuantity(result.stock)} {result.unit}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
         {error && (
           <div className="msg msg-error" role="alert">
             {error}
@@ -160,10 +219,6 @@ export function RestockView() {
           </form>
         )}
 
-        <p className="restock-hint">
-          Solo se pueden reponer productos con código de barras. A los que no tienen, se les puede asignar uno
-          desde Inventario.
-        </p>
       </div>
 
       <div className="card restock-history">
