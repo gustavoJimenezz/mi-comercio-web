@@ -92,6 +92,7 @@ Etiquetas: `[BE]` backend, `[FE]` frontend, `[INFRA]` servidor, despliegue y CI/
 - **Secreto filtrado:** la credencial de despliegue queda expuesta en un log de GitHub Actions o en un fork.
 - **Reinicio del VPS por DonWeb:** la app puede arrancar antes de que la base esté lista. Tiene que reintentar hasta conectarse, en vez de quedar caída aunque el VPS haya vuelto.
 - **Puerto publicado por contenedores:** un puerto publicado por Docker se saltea las reglas del firewall del sistema. Si la base o la app publican un puerto, quedan expuestas a Internet.
+- **SSH en un puerto no estándar:** el proveedor puede hacer escuchar SSH en otro puerto y cerrar el 22 en su propio firewall (en DonWeb, SSH entra por el 5189). Si el firewall del VPS solo dejara entrar el 22, el operador y GitHub quedarían afuera del servidor, y recuperarlo exige la consola web del proveedor (pasó el 2026-12-17).
 - **Primer certificado:** el servidor web no puede arrancar con HTTPS si el certificado todavía no existe. La primera emisión necesita un arranque solo con HTTP.
 - **Servidor web sin app:** si el servidor web exige que la app exista al arrancar, no levanta antes del primer despliegue ni mientras la app se reinicia.
 - **Imágenes y logs de contenedores:** las imágenes de cada versión y los logs de los contenedores, sin límite, llenan los 10 GB.

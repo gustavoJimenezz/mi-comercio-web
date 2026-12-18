@@ -83,14 +83,14 @@ Para desplegar, volver atrás o cambiar el nombre no se usa `dc` sino `deploy.sh
 Por ahora se administra como `root` con contraseña: decisión del operador (spec 001, RF-7). Endurecerlo es la deuda técnica DT-1 de [`DEUDA-TECNICA.md`](DEUDA-TECNICA.md).
 
 - **Operador:** `ssh -p 5189 root@vps-6785810-x.dattaweb.com`. Para copiar archivos, `scp -P 5189` (con mayúscula).
-- **GitHub:** entra como el usuario `deploy`, solo con su clave, y solo puede correr `/srv/mi-comercio/bin/deploy.sh`.
+- **GitHub:** entra como el usuario `deploy`, solo con su clave, y solo puede correr `/srv/mi-comercio/bin/deploy.sh`. Usa el puerto de la variable `VPS_SSH_PORT` del entorno `production` (5189).
 
 ## Firewalls: hay dos
 
 | Firewall | Dónde | Qué deja entrar |
 |---|---|---|
-| El del panel de DonWeb | antes del VPS, en la red del proveedor | 5189 (SSH); **no** el 22. El 80 y el 443 hay que **verificarlos en el panel** antes del paso 5 del runbook: Let's Encrypt necesita el 80, y el sitio, el 443 |
-| El del VPS (`nftables`, tabla `inet app_filter`) | adentro del VPS; lo instala `provision.sh` | 22, 80, 443 y 5189 |
+| El del panel de DonWeb | antes del VPS, en la red del proveedor | 5189 (SSH) y 80 (confirmado: Let's Encrypt entró el 2026-12-18); **no** el 22. El 443 falta confirmarlo desde afuera |
+| El del VPS (`nftables`, tabla `inet app_filter`) | adentro del VPS; lo instala `provision.sh` | los puertos de SSH que detecta `provision.sh` (22 y 5189), 80 y 443 |
 
 Un puerto tiene que estar abierto en **los dos** para llegar al servidor. SSH escucha en el 22 y en el 5189 (Ubuntu 24.04 lo arranca a través de systemd), pero desde afuera solo se llega por el 5189, porque el panel cierra el 22.
 
@@ -99,21 +99,23 @@ Conviene dejarlo así: los ataques automáticos que prueban contraseñas de root
 Ver las reglas del VPS:
 
 ```bash
-nft list table inet app_filter | grep dport     # tcp dport { 22, 80, 443, 5189 } accept
+nft list table inet app_filter | grep dport
+# tcp dport { 22, 5189 } accept     ← SSH
+# tcp dport { 80, 443 } accept      ← web
 ```
 
-### Hasta que esté T16h: el 5189 se agrega a mano
+### Cómo elige `provision.sh` los puertos de SSH
 
-`provision.sh` todavía instala las reglas con 22, 80 y 443, sin el 5189. Así, el 2026-12-17, la primera corrida dejó afuera al operador: el VPS solo aceptaba el 22 y el panel solo el 5189. Se recuperó el acceso desde la consola web del panel de DonWeb. La tarea T16h de la spec 001 hace que `provision.sh` detecte en qué puertos escucha SSH y los habilite.
+Los puertos de SSH no están escritos en las reglas: `provision.sh` los detecta en cada corrida y escribe `/etc/nftables.d/app_filter.nft` (spec 001, T16h). Junta:
+- los `Port` de la configuración de `sshd` (`sshd -T`);
+- los puertos en los que escucha el proceso `sshd` (`ss`);
+- los de `ssh.socket`, si SSH arranca por systemd;
+- el puerto de la sesión SSH desde la que se corre el script, para no dejarla nunca afuera;
+- los que se pasen con `--puerto-ssh <N>`.
 
-Mientras tanto, **después de cada corrida de `provision.sh`**, y sin cerrar la sesión:
+Si no encuentra ninguno, corta sin tocar el firewall. La lista queda en la salida: `firewall activo: entrada solo a SSH (22, 5189), 80 y 443`. Aun así, después de cada corrida, comprobar desde otra terminal que `ssh -p 5189` entra antes de cerrar la sesión.
 
-```bash
-sed -i 's/{ 22, 80, 443 }/{ 22, 80, 443, 5189 }/' /etc/nftables.d/app_filter.nft && nft -f /etc/nftables.d/app_filter.nft
-nft list table inet app_filter | grep dport     # tiene que incluir 5189
-```
-
-Antes de cerrar la sesión, comprobar desde otra terminal que `ssh -p 5189` entra.
+**Por qué:** el 2026-12-17, la primera corrida de `provision.sh` instaló reglas fijas con 22, 80 y 443, y dejó afuera al operador: el VPS solo aceptaba el 22 y el panel solo el 5189. Se recuperó el acceso desde la consola web del panel.
 
 ### Si el firewall deja afuera al operador
 
@@ -122,6 +124,6 @@ Antes de cerrar la sesión, comprobar desde otra terminal que `ssh -p 5189` entr
    ```bash
    nft insert rule inet app_filter input tcp dport 5189 accept
    ```
-3. Para que sobreviva a un reinicio, correr el `sed` de la sección anterior.
+3. Para que sobreviva a un reinicio, volver a correr `provision.sh` (con `--puerto-ssh 5189` si no lo detectara).
 
 Reiniciar el VPS no sirve: `app-firewall.service` vuelve a cargar las reglas al arrancar.

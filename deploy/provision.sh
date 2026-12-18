@@ -2,7 +2,7 @@
 # Preparación inicial del VPS (spec 001). Se corre como root en un Debian o Ubuntu
 # recién instalado, desde la copia de deploy/ que subió el operador:
 #
-#   sudo bash deploy/provision.sh [--ssh-endurecido]
+#   sudo bash deploy/provision.sh [--ssh-endurecido] [--puerto-ssh <N>]...
 #
 # Por ahora el operador administra como root con la contraseña de DonWeb (spec 001,
 # RF-7, decisión del operador del 2026-12-17): sin opciones, el script NO toca la
@@ -11,6 +11,11 @@
 # root ni contraseñas. Es la deuda técnica DT-1 (docs/DEUDA-TECNICA.md).
 # El usuario deploy (GitHub) se crea siempre, con la contraseña bloqueada: entra
 # solo con su clave, en los dos modos.
+#
+# El firewall deja entrar a los puertos en los que escucha SSH, que detecta solo
+# (en DonWeb, 22 y 5189), y al de la sesión SSH desde la que se corre el script.
+# --puerto-ssh <N> suma un puerto (se puede repetir). Si no encuentra ninguno,
+# corta sin tocar el firewall.
 #
 # Se puede volver a correr sin romper nada: cada paso verifica si ya está hecho.
 # Volver a correrlo es la forma de actualizar lo que NO llega con cada despliegue
@@ -34,6 +39,8 @@ OPERATOR_USER="operador"
 DEPLOY_USER="deploy"
 # true con --ssh-endurecido (ver la cabecera).
 HARDEN_SSH=false
+# Puertos de SSH pasados con --puerto-ssh, además de los que se detectan.
+EXTRA_SSH_PORTS=()
 
 log() {
     echo "provision: $*"
@@ -340,12 +347,63 @@ reload_systemd_if_changed() {
 
 # Firewall (RF-6): tabla propia inet app_filter, sin vaciar todo el ruleset de nftables (borraría las
 # reglas de Docker). Entra solo SSH, HTTP y HTTPS. app-firewall.service la carga al bootear.
+is_port() {
+    [[ "$1" =~ ^[0-9]{1,5}$ ]] && (("10#$1" >= 1 && "10#$1" <= 65535))
+}
+
+# Puertos en los que se puede entrar por SSH, uno por línea, ordenados y sin repetir.
+# Junta varias fuentes porque ninguna alcanza sola: en Ubuntu 24.04 SSH puede
+# arrancar por ssh.socket (escucha systemd, no sshd), y el proveedor puede haber
+# agregado puertos por fuera de sshd_config. Ante la duda, sobra un puerto abierto
+# antes que quedar afuera del servidor.
+detect_ssh_ports() {
+    {
+        # 1. La configuración efectiva de sshd.
+        if command -v sshd >/dev/null; then
+            sshd -T 2>/dev/null | awk '$1 == "port" { print $2 }' || true
+        fi
+        # 2. Los puertos donde escucha el proceso sshd.
+        if command -v ss >/dev/null; then
+            ss -Hltnp 2>/dev/null | awk '/"sshd"/ { n = split($4, a, ":"); print a[n] }' || true
+        fi
+        # 3. Los de ssh.socket, si SSH arranca por activación de sockets.
+        if systemctl is-active --quiet ssh.socket 2>/dev/null; then
+            systemctl show -p Listen --value ssh.socket 2>/dev/null \
+                | grep -oE ':[0-9]+ \(Stream\)' | grep -oE '[0-9]+' || true
+        fi
+        # 4. El de la sesión desde la que se corre el script: nunca dejarla afuera.
+        if [[ -n "${SSH_CONNECTION:-}" ]]; then
+            awk '{ print $4 }' <<<"$SSH_CONNECTION"
+        fi
+        # 5. Los que pasó el operador.
+        if ((${#EXTRA_SSH_PORTS[@]} > 0)); then
+            printf '%s\n' "${EXTRA_SSH_PORTS[@]}"
+        fi
+    } | while read -r port; do
+        if is_port "$port"; then echo "$((10#$port))"; fi
+    done | sort -nu
+}
+
 configure_firewall() {
-    local rules="$SCRIPT_DIR/nftables/app_filter.nft"
-    nft -c -f "$rules" || die "las reglas de $rules no son válidas: no se aplicó nada."
+    local template="$SCRIPT_DIR/nftables/app_filter.nft" ports list rules
+    ports="$(detect_ssh_ports)"
+    [[ -n "$ports" ]] \
+        || die "no se encontró en qué puerto escucha SSH: no se tocó el firewall. Indicarlo con --puerto-ssh <N>."
+    list="$(paste -sd, <<<"$ports" | sed 's/,/, /g')"
+    if [[ -z "${SSH_CONNECTION:-}" ]]; then
+        warn "no se corre desde una sesión SSH: no se puede confirmar el puerto que usa el operador. Puertos de SSH detectados: $list."
+    fi
+
+    rules="$(mktemp)"
+    sed "s/@SSH_PORTS@/$list/" "$template" >"$rules"
+    if grep -q '@SSH_PORTS@' "$rules" || ! nft -c -f "$rules"; then
+        rm -f "$rules"
+        die "las reglas generadas desde $template no son válidas: no se aplicó nada."
+    fi
 
     install -d -m 755 /etc/nftables.d
     copy_if_changed "$rules" /etc/nftables.d/app_filter.nft 644 || true
+    rm -f "$rules"
     install_unit app-firewall.service
     reload_systemd_if_changed
 
@@ -354,7 +412,7 @@ configure_firewall() {
     fi
     # Cargar siempre: reemplaza solo la tabla app_filter, en una transacción.
     nft -f /etc/nftables.d/app_filter.nft
-    log "firewall activo: entrada solo a 22, 80 y 443 (nft list table inet app_filter)."
+    log "firewall activo: entrada solo a SSH ($list), 80 y 443 (nft list table inet app_filter)."
 }
 
 # SSH (RF-7): solo con clave, sin root ni contraseñas, solo operador y deploy.
@@ -446,6 +504,12 @@ parse_args() {
     while (($# > 0)); do
         case "$1" in
             --ssh-endurecido) HARDEN_SSH=true ;;
+            --puerto-ssh)
+                (($# >= 2)) || die "--puerto-ssh necesita un número de puerto."
+                is_port "$2" || die "puerto SSH inválido: $2 (tiene que ser un número de 1 a 65535)."
+                EXTRA_SSH_PORTS+=("$2")
+                shift
+                ;;
             -h | --help) usage; exit 0 ;;
             *) die "opción desconocida: $1 (ver --help)" ;;
         esac

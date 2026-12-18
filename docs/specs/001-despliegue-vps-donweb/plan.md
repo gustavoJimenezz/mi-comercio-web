@@ -201,7 +201,7 @@ Se corre una vez como root en un Debian o Ubuntu recién instalado. Se puede vol
 - Crea `/srv/mi-comercio` con sus subcarpetas, copia la configuración e instala `deploy.sh` en `/srv/mi-comercio/bin/`, con dueño root y permisos 755.
 
 **Parte 2: seguridad y servicios**
-- **Firewall (RF-6):** nftables en una tabla propia `inet app_filter` (`deploy/nftables/app_filter.nft`), **sin `flush ruleset`** para no borrar las reglas que crea Docker. Solo deja entrar a 22, 80 y 443, conexiones establecidas, loopback e ICMP (imprescindible en IPv6). La carga `app-firewall.service` al bootear, ordenado después de `nftables.service`, cuya configuración por defecto vacía todo el ruleset. Aunque el firewall falle, ni MariaDB ni la app publican puertos.
+- **Firewall (RF-6):** nftables en una tabla propia `inet app_filter` (`deploy/nftables/app_filter.nft`), **sin `flush ruleset`** para no borrar las reglas que crea Docker. Solo deja entrar a los puertos de SSH, 80 y 443, conexiones establecidas, loopback e ICMP (imprescindible en IPv6). Los puertos de SSH no están fijos en el archivo (`@SSH_PORTS@`): `provision.sh` los detecta (los `Port` de `sshd -T`, los puertos donde escucha `sshd` según `ss`, los de `ssh.socket` si está activo y el de la sesión SSH actual, de `SSH_CONNECTION`), suma los de `--puerto-ssh <N>` y escribe el archivo final. Si no encuentra ninguno, corta sin tocar el firewall. En DonWeb da 22 y 5189, y el panel solo deja pasar el 5189 (caso límite «SSH en un puerto no estándar»). La carga `app-firewall.service` al bootear, ordenado después de `nftables.service`, cuya configuración por defecto vacía todo el ruleset. Aunque el firewall falle, ni MariaDB ni la app publican puertos.
 - **SSH (RF-7):** por ahora **no se toca**: el operador administra como root con la contraseña de DonWeb (decisión del operador del 2026-12-17; deuda técnica DT-1 en `docs/DEUDA-TECNICA.md`). `deploy` no puede entrar con contraseña porque la tiene bloqueada (`passwd -l`): solo con su clave `restrict`. El endurecimiento queda implementado detrás de `provision.sh --ssh-endurecido`: `deploy/ssh/10-app.conf` en `sshd_config.d/`: `PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitRootLogin no` y `AllowUsers operador deploy`. El prefijo `10-` le gana a `50-cloud-init.conf`. Antes de tocar nada verifica que `operador` tenga una clave y contraseña; valida con `sshd -t` y confirma los valores efectivos con `sshd -T`.
 - **sudoers (RF-19):** `deploy ALL=(root) NOPASSWD: /srv/mi-comercio/bin/deploy.sh`, sin ningún otro permiso.
 - Instala y habilita `app-certbot-renew.timer`.
@@ -227,7 +227,7 @@ Se dispara con `push` a cualquier rama y con `pull_request`.
 - `concurrency: { group: deploy-production, cancel-in-progress: false }`. Un segundo merge espera al primero sin cancelarlo (RF-17).
 - Pasos:
   1. Corta si `vars.COMPANY_NAME` está vacía y corre `docker build --build-arg COMPANY_NAME="${{ vars.COMPANY_NAME }}" -t pos-app:${{ github.sha }} .` (RF-18, RF-26).
-  2. Configura SSH con `VPS_SSH_KEY` (archivo temporal con permisos 600, que nunca se imprime) y `VPS_KNOWN_HOSTS`.
+  2. Configura SSH con `VPS_SSH_KEY` (archivo temporal con permisos 600, que nunca se imprime), `VPS_KNOWN_HOSTS` y el puerto `vars.VPS_SSH_PORT` (22 si está vacía; corta si no es un número).
   3. `tar -cz -C deploy compose.yml nginx mariadb | ssh deploy@$VPS_HOST sudo /srv/mi-comercio/bin/deploy.sh config <sha>`: sube y valida la configuración de esa versión (RF-24). Si es inválida, el job termina en rojo antes de tocar nada.
   4. `docker save pos-app:<sha> | gzip | ssh deploy@$VPS_HOST sudo /srv/mi-comercio/bin/deploy.sh deploy <sha>`: la imagen viaja por stdin, sin registry, y `deploy` aplica la configuración ya validada.
   5. `curl -fsSL https://<dominio>/` sigue la redirección hasta la ruta base y toma la URL final (`%{url_effective}`); después `curl -fsS <URL final>api/auth/device`. Prueban de punta a punta nginx, TLS, la redirección de la raíz y la app (RF-1, RF-16, RF-27), sin repetir la ruta base en GitHub.
@@ -282,7 +282,7 @@ Un ruleset de GitHub sobre `main`, configurado a mano y documentado en el runboo
 ## Secretos (RF-19)
 
 - Secretos del entorno `production`: `VPS_HOST`, `VPS_SSH_KEY` (clave nueva, solo para el usuario `deploy`) y `VPS_KNOWN_HOSTS` (huella del servidor).
-- Variables (no secretas): `APP_DOMAIN` y `COMPANY_NAME` (RF-26). La ruta base no va en GitHub: vive en `/srv/mi-comercio/.env` (RF-27).
+- Variables (no secretas): `APP_DOMAIN`, `COMPANY_NAME` (RF-26) y `VPS_SSH_PORT` (en DonWeb, 5189). `VPS_KNOWN_HOSTS` se genera con `ssh-keyscan -p <puerto>`, que con un puerto distinto de 22 imprime `[<dominio>]:<puerto> ...`. La ruta base no va en GitHub: vive en `/srv/mi-comercio/.env` (RF-27).
 - El entorno `production` solo acepta despliegues desde `main`. Los PR de forks no reciben secretos.
 - Los secretos de la app y de MariaDB **no pasan por GitHub**: viven solo en `/srv/mi-comercio/.env` y `/srv/mi-comercio/backend.env`.
 - El usuario `deploy` no está en el grupo `docker` y solo puede ejecutar `deploy.sh` con sudo.
@@ -393,7 +393,7 @@ Un ruleset de GitHub sobre `main`, configurado a mano y documentado en el runboo
 | RF-3 | INFRA | Temporizador `app-certbot-renew` | `certbot renew --dry-run` en verde y temporizador activo |
 | RF-4 | FE | FastAPI sirve `dist/` y `httpClient` usa `api` relativa | Recorrido manual en `https://<dominio>/mi-comercio/` |
 | RF-5 | BE | `load_auth_config` + `backend.env` | `test_auth_config.py` + cookies `Secure` en el navegador |
-| RF-6 | INFRA | Sin `ports` en `mariadb` ni `app`, nftables | `nmap <dominio>`: solo 22, 80 y 443 |
+| RF-6 | INFRA | Sin `ports` en `mariadb` ni `app`, nftables con los puertos de SSH detectados | `nmap -p 1-65535 <dominio>`: solo el puerto SSH, 80 y 443 |
 | RF-7 | INFRA | `deploy` con la contraseña bloqueada y clave `restrict`; root con contraseña nueva (DT-1) | Una contraseña incorrecta es rechazada; `deploy` no entra con contraseña ni abre terminal |
 | RF-8 | INFRA | Runbook: secretos nuevos y cambio de PIN | PIN `1234` rechazado, `SECRET_KEY` distinta de la de desarrollo |
 | RF-9 | INFRA | `tzdata` + `TZ` en la imagen, en compose y en el host | Una venta de prueba muestra la hora de Argentina |

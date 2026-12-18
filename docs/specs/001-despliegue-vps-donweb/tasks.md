@@ -6,7 +6,7 @@ Cada tarea dura menos de 30 minutos. Están ordenadas por dependencia: una tarea
 
 | Fase | Tareas | Quién | Qué |
 |---|---|---|---|
-| A — Repositorio | T1–T16 (incluye T2a, T2b, T4a, T16a, la ruta base T16b–T16e, T16f y T16g) | El agente | Archivos del repositorio. El backend va primero (constitución §4). |
+| A — Repositorio | T1–T16 (incluye T2a, T2b, T4a, T16a, la ruta base T16b–T16e, T16f, T16g y T16h) | El agente | Archivos del repositorio. El backend va primero (constitución §4). |
 | B — Configuración | T17–T21 | El usuario, con el runbook | DonWeb, el VPS y GitHub. El agente no tiene acceso al VPS ni a la configuración de GitHub. |
 | C — Verificación | T22–T27 | El usuario, con el agente | Primer despliegue y verificación de los RF sobre el servidor. |
 
@@ -416,11 +416,28 @@ Estas dudas bloquean algunas tareas:
     - en `debian:12` con `sshd`: el `provision.sh` de `294be62` (`/srv/pos`) y después el nuevo terminan en 0. El sudoers pasa a `/srv/mi-comercio/bin/deploy.sh` y la unidad a `WorkingDirectory=/srv/mi-comercio`. Borrar `/srv/pos` y volver a correr también da 0;
     - por SSH con la clave `restrict`, `sudo /srv/mi-comercio/bin/deploy.sh status` corre el script real (que avisa que falta `.env.instance`, como corresponde antes de `init`), y `sudo /srv/pos/bin/deploy.sh` pide contraseña. `init-cert.sh` usa la ruta nueva por defecto.
 
+- [x] **T16h [INFRA]** Puerto SSH no estándar (caso límite «SSH en un puerto no estándar»). En el VPS de DonWeb, `sshd` escucha en 22 y 5189 y el firewall del panel solo deja pasar el 5189; el firewall de `provision.sh` solo abría el 22 y dejó afuera al operador (2026-12-17):
+  - `deploy/nftables/app_filter.nft`: los puertos de SSH pasan a `@SSH_PORTS@`, en una regla aparte de la web (80 y 443);
+  - `provision.sh`: detecta los puertos de SSH (`sshd -T`, `ss`, `ssh.socket` activo y la sesión actual de `SSH_CONNECTION`), acepta `--puerto-ssh <N>` (repetible), escribe el archivo final y lo valida con `nft -c` antes de instalarlo. Sin ningún puerto, corta sin tocar el firewall;
+  - CI: variable `VPS_SSH_PORT` (22 si está vacía, corta si no es un número) como `Port` de la configuración SSH;
+  - runbook: `<puerto SSH>` en las convenciones; `ssh -p`, `scp -P` y `ssh-keyscan -p` en todos los comandos; `VPS_SSH_PORT` en el paso 7. `docs/SERVIDOR.md` sin el arreglo manual del 5189.
+  - RF: RF-6, RF-7, RF-19
+  - Hecho cuando: en `debian:12` con `sshd` escuchando en 22 y 5189, `provision.sh` deja `tcp dport { 22, 5189 }` y se sigue entrando por los dos; con `sshd` solo en 5189, la regla es `{ 5189 }`; `--puerto-ssh` suma un puerto; sin ningún puerto detectable, corta y el firewall no cambia; un puerto inválido es rechazado; volver a correrlo no cambia nada. La configuración SSH de la CI, probada contra el contenedor en el 5189 con la salida de `ssh-keyscan -p 5189` en `known_hosts`, entra como `deploy`.
+  - Hecho el 2026-12-18, en `debian:12` con `openssh-server`, `nftables` e `iproute2` (sin systemd: `systemctl` simulado, `ssh.socket` inactivo):
+    - `sshd` en 22 y 5189: regla `{ 22, 5189 }` y la web aparte en `{ 80, 443 }`. Desde afuera del contenedor entran el 22 y el 5189; otro `sshd` en el 2222, fuera de la lista, queda bloqueado. Sin sesión SSH avisa que no puede confirmar el puerto del operador;
+    - volver a correrlo no modifica `/etc/nftables.d/app_filter.nft` y deja una sola tabla;
+    - `sshd` solo en 5189: `dport 5189`. `--puerto-ssh 2222` suma el 2222. Con `SSH_CONNECTION` en el puerto 4422, lo suma y no avisa;
+    - `--puerto-ssh` con 70000, `abc`, 0, vacío o sin valor: corta con el error;
+    - sin `sshd` ni sesión: corta con «no se encontró en qué puerto escucha SSH», y la tabla y el archivo instalados no cambian;
+    - configuración SSH de la CI con `Port 5189`: entra como `deploy` (clave `restrict`); con `VPS_SSH_PORT` vacía usa el 22 y da `Connection timed out`. La validación del paso «Verificar» rechaza `abc` y `51.89`;
+    - OpenSSH también aceptó la huella sin la forma `[host]:puerto`, así que el runbook no la pone como causa de `Host key verification failed`. Lo que sí falla es generarla sin `-p`: con el 22 cerrado, `ssh-keyscan` no devuelve nada.
+  - En el VPS: volver a subir `deploy/` y correr `provision.sh`. Reemplaza el arreglo manual del 5189 por la regla generada (`{ 22, 5189 }`).
+
 ## Fase B — Configuración (usuario)
 
 - [ ] **T17 [INFRA]** Verificar el VPS de DonWeb (Debian o Ubuntu) y su nombre de host `vps-6785810-x.dattaweb.com`, que hace de dominio: no hace falta registrar un dominio ni crear registros DNS. Cargar la clave SSH del operador.
   - RF: RF-1 (requisito previo)
-  - Hecho cuando: `dig +short vps-6785810-x.dattaweb.com` devuelve la IP del VPS y `ssh root@<dominio>` (o el usuario inicial que da DonWeb) entra con la clave del operador. El usuario `operador` lo crea `provision.sh` en T18, con las claves de root.
+  - Hecho cuando: `dig +short vps-6785810-x.dattaweb.com` devuelve la IP del VPS y `ssh -p 5189 root@<dominio>` entra (el puerto SSH de DonWeb es el 5189, ver T16h). El usuario `operador` lo crea `provision.sh` en T18, con las claves de root.
 
 - [ ] **T18 [INFRA]** Cambiar la contraseña de root que entregó DonWeb por una larga y aleatoria, copiar `deploy/` al VPS y correr `provision.sh` como root (sin `--ssh-endurecido`: ver DT-1). Si ya había corrido con `/srv/pos` (antes de T16g), volver a correrlo y borrar `/srv/pos`.
   - RF: RF-6, RF-7, RF-9, RF-20
@@ -428,7 +445,7 @@ Estas dudas bloquean algunas tareas:
     - `docker compose version` responde;
     - `systemctl is-enabled docker` devuelve `enabled`;
     - `timedatectl` muestra `America/Argentina/Buenos_Aires` y `swapon --show` lista 1 GB;
-    - `nft list table inet app_filter` existe;
+    - `nft list table inet app_filter` existe y deja entrar al puerto SSH (5189 en DonWeb);
     - `ssh root@<dominio>` entra con la contraseña nueva y es rechazado con una incorrecta;
     - `passwd -S deploy` muestra `L` (contraseña bloqueada).
 
@@ -447,11 +464,11 @@ Estas dudas bloquean algunas tareas:
 - [ ] **T20 [INFRA]** En GitHub:
   - generar la clave de despliegue y cargar la pública en `~deploy/.ssh/authorized_keys` del VPS con `restrict`, siguiendo el paso 6 del runbook;
   - crear el entorno `production`, limitado a `main`;
-  - cargar los secretos `VPS_HOST`, `VPS_SSH_KEY` (la privada de esa clave) y `VPS_KNOWN_HOSTS` (`ssh-keyscan <dominio>`);
-  - cargar las variables `APP_DOMAIN` y `COMPANY_NAME` (el mismo texto usado en `deploy.sh init`);
+  - cargar los secretos `VPS_HOST`, `VPS_SSH_KEY` (la privada de esa clave) y `VPS_KNOWN_HOSTS` (`ssh-keyscan -p 5189 <dominio>`);
+  - cargar las variables `APP_DOMAIN`, `COMPANY_NAME` (que normalizado dé el mismo `APP_INSTANCE` de `deploy.sh init`) y `VPS_SSH_PORT` (5189);
   - pushear una rama con los cambios de la fase A (push que dispara el usuario).
   - RF: RF-10, RF-19
-  - Hecho cuando: `ssh -i <clave> deploy@<dominio> sudo /srv/mi-comercio/bin/deploy.sh status` responde, `ssh -i <clave> deploy@<dominio> sudo ls /root` es rechazado, `backend` y `frontend` quedan en verde en esa rama, `deploy` aparece omitido y los secretos se ven en el entorno sin su valor.
+  - Hecho cuando: `ssh -p 5189 -i <clave> deploy@<dominio> sudo /srv/mi-comercio/bin/deploy.sh status` responde, `ssh -p 5189 -i <clave> deploy@<dominio> sudo ls /root` es rechazado, `backend` y `frontend` quedan en verde en esa rama, `deploy` aparece omitido y los secretos se ven en el entorno sin su valor.
 
 - [ ] **T21 [INFRA]** Crear el ruleset de `main`:
   - PR obligatorio con `backend` y `frontend` en verde;
@@ -499,7 +516,7 @@ Estas dudas bloquean algunas tareas:
 - [ ] **T26 [INFRA]** Probar operación, seguridad y persistencia:
   - `reboot`: la app vuelve sola (RF-20);
   - el proceso de la app termina (`dc exec app sh -c 'kill 1'`): vuelve sola (RF-21). `docker kill` no sirve para esta prueba, porque Docker lo toma como parada manual;
-  - `nmap <dominio>` desde afuera: solo 22, 80 y 443 (RF-6);
+  - `nmap -p 1-65535 <dominio>` desde afuera: solo el puerto SSH (5189), 80 y 443 (RF-6);
   - SSH como root con una contraseña incorrecta, o como `deploy` con contraseña: rechazado (RF-7);
   - `dc down` y `dc up -d`: se conservan las ventas, los avatares y el certificado (RF-23);
   - `dc run --rm certbot renew --dry-run`: en verde (RF-3).

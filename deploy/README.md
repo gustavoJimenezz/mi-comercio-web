@@ -11,10 +11,11 @@ Una vez configurado, el despliegue es automático. Cada merge a `main` con la CI
 - `<dominio>`: el dominio del sitio, sin `https://`. Hoy es el nombre de host que DonWeb le da al VPS, `vps-6785810-x.dattaweb.com` (paso 1).
 - `<ruta base>`: la ruta donde vive el POS dentro del dominio, `/mi-comercio` (`APP_BASE_PATH` en `/srv/mi-comercio/.env`). El sitio queda en `https://<dominio><ruta base>/`, y la raíz del dominio redirige ahí.
 - `<IP>`: la IP pública del VPS.
+- `<puerto SSH>`: el puerto por el que se entra por SSH desde afuera. En DonWeb es `5189`: el firewall del panel cierra el 22. Va en todos los comandos: `ssh -p`, y `scp -P` / `ssh-keyscan -p` (con mayúscula en `scp`). Para no escribirlo cada vez, se puede agregar en `~/.ssh/config` de tu máquina un bloque `Host mi-comercio` con `HostName <dominio>`, `Port <puerto SSH>` y `User root`, y entrar con `ssh mi-comercio`.
 - `<COMPANY_NAME>`: el nombre del comercio tal como se muestra, por ejemplo `Almacén Don José`. Tiene que ser **el mismo texto** en la variable `COMPANY_NAME` de GitHub y en `deploy.sh init`.
 - Cada bloque de comandos dice dónde se corre:
   - **[tu máquina]**: la computadora del operador, con el repositorio clonado;
-  - **[VPS]**: una sesión SSH como `root` (`ssh root@<dominio>`, con su contraseña).
+  - **[VPS]**: una sesión SSH como `root` (`ssh -p <puerto SSH> root@<dominio>`, con su contraseña).
 - **Por ahora se administra como root con contraseña** (spec 001, RF-7, decisión del operador). Endurecer SSH (entrar como `operador` con clave, sin root ni contraseñas) es la deuda técnica DT-1 de [`docs/DEUDA-TECNICA.md`](../docs/DEUDA-TECNICA.md). Los comandos del VPS llevan `sudo` para que sigan sirviendo cuando se resuelva: como root no hace falta, pero funciona igual.
 - El porqué de la carpeta, los archivos de variables, el alias `dc` y los firewalls está en [`docs/SERVIDOR.md`](../docs/SERVIDOR.md).
 - Ningún valor de este documento es un secreto real. Los secretos se generan en el momento y viven solo en el VPS o en GitHub.
@@ -75,7 +76,7 @@ Los pasos van en orden. Cada uno termina con su verificación: no pasar al sigui
 ```bash
 # [tu máquina]
 dig +short <dominio>          # devuelve <IP>
-ssh root@<dominio> true && echo ok   # pide la contraseña de root y entra
+ssh -p <puerto SSH> root@<dominio> true && echo ok   # pide la contraseña de root y entra
 ```
 
 ### 2. Preparar el servidor: `provision.sh`
@@ -93,30 +94,30 @@ Después, subir la carpeta `deploy/` del repositorio a `/root/deploy` y correr e
 
 ```bash
 # [tu máquina], desde la raíz del repositorio (main actualizado)
-ssh root@<dominio> 'rm -rf /root/deploy'      # por si quedó de un intento anterior
-scp -r deploy root@<dominio>:/root/deploy
-ssh root@<dominio> 'bash /root/deploy/provision.sh'
+ssh -p <puerto SSH> root@<dominio> 'rm -rf /root/deploy'      # por si quedó de un intento anterior
+scp -P <puerto SSH> -r deploy root@<dominio>:/root/deploy
+ssh -p <puerto SSH> root@<dominio> 'bash /root/deploy/provision.sh'
 ```
 
-Termina con `provision: listo.`. La carpeta queda en `/root/deploy`: con ella se vuelve a correr `provision.sh` cuando cambia algo que no llega con los despliegues (ver la parte 2).
+Termina con `provision: listo.`. Antes muestra `firewall activo: entrada solo a SSH (...)`: **el puerto SSH tiene que estar en esa lista** (en DonWeb, `22, 5189`). `provision.sh` lo detecta solo; si faltara, volver a correrlo con `--puerto-ssh <puerto SSH>`. No cerrar la sesión hasta comprobar desde otra terminal que `ssh -p <puerto SSH>` entra. La carpeta queda en `/root/deploy`: con ella se vuelve a correr `provision.sh` cuando cambia algo que no llega con los despliegues (ver la parte 2).
 
 **Verificación:**
 
 ```bash
 # [tu máquina]
-ssh root@<dominio>                           # entra con la contraseña nueva
+ssh -p <puerto SSH> root@<dominio>                           # entra con la contraseña nueva
 # [VPS]
 command -v sudo                              # /usr/bin/sudo
 docker compose version                       # responde con la versión del plugin
 systemctl is-enabled docker                  # enabled
 timedatectl | grep "Time zone"               # America/Argentina/Buenos_Aires
 swapon --show                                # /swapfile de 1G
-sudo nft list table inet app_filter          # policy drop, con entrada a 22, 80 y 443
+sudo nft list table inet app_filter          # policy drop; entrada a los puertos SSH (22 y 5189 en DonWeb), 80 y 443
 systemctl list-timers app-certbot-renew.timer
 passwd -S deploy                             # «deploy L …»: sin contraseña, entra solo con su clave
 sudo -l -U deploy | tail -1                  # (root) NOPASSWD: /srv/mi-comercio/bin/deploy.sh
 # [tu máquina]
-ssh -o PreferredAuthentications=password root@<dominio> true   # con una contraseña incorrecta: Permission denied
+ssh -p <puerto SSH> -o PreferredAuthentications=password root@<dominio> true   # con una contraseña incorrecta: Permission denied
 ```
 
 El alias `dc` se define en el paso 3, después de `deploy.sh init`.
@@ -261,7 +262,7 @@ Generar la clave **sin contraseña**, porque la usa GitHub sin intervención:
 ```bash
 # [tu máquina]
 ssh-keygen -t ed25519 -N '' -C 'github-deploy' -f ~/.ssh/pos_deploy
-scp ~/.ssh/pos_deploy.pub root@<dominio>:
+scp -P <puerto SSH> ~/.ssh/pos_deploy.pub root@<dominio>:
 ```
 
 Cargar la clave pública:
@@ -278,9 +279,9 @@ rm ~/pos_deploy.pub
 
 ```bash
 # [tu máquina]
-ssh -i ~/.ssh/pos_deploy deploy@<dominio> sudo /srv/mi-comercio/bin/deploy.sh status   # muestra APP_INSTANCE y «Versión activa: ninguna»
-ssh -i ~/.ssh/pos_deploy deploy@<dominio> sudo -n ls /root                     # rechazado: a password is required
-ssh -i ~/.ssh/pos_deploy -tt deploy@<dominio> true                             # «PTY allocation request failed»: sin terminal
+ssh -p <puerto SSH> -i ~/.ssh/pos_deploy deploy@<dominio> sudo /srv/mi-comercio/bin/deploy.sh status   # muestra APP_INSTANCE y «Versión activa: ninguna»
+ssh -p <puerto SSH> -i ~/.ssh/pos_deploy deploy@<dominio> sudo -n ls /root                     # rechazado: a password is required
+ssh -p <puerto SSH> -i ~/.ssh/pos_deploy -tt deploy@<dominio> true                             # «PTY allocation request failed»: sin terminal
 ```
 
 La clave privada se carga en GitHub en el paso 7 y después se borra de tu máquina. Si se pierde, se genera otra repitiendo este paso.
@@ -295,13 +296,13 @@ En el repositorio, **Settings → Environments → New environment** `production
 |---|---|
 | `VPS_HOST` | `<dominio>` |
 | `VPS_SSH_KEY` | el contenido completo de `~/.ssh/pos_deploy`, con las líneas `BEGIN` y `END` |
-| `VPS_KNOWN_HOSTS` | la salida de `ssh-keyscan -t ed25519 <dominio>` (ver abajo) |
+| `VPS_KNOWN_HOSTS` | la salida de `ssh-keyscan -p <puerto SSH> -t ed25519 <dominio>` (ver abajo). Con un puerto distinto de 22 empieza con `[<dominio>]:<puerto SSH>`: se carga tal cual. Si sale vacía, faltó el `-p` (el 22 está cerrado) |
 
 `VPS_KNOWN_HOSTS` tiene que generarse con **el mismo valor** que `VPS_HOST`: si uno es la IP y el otro el dominio, la conexión falla. Antes de cargarlo, comparar la huella con la del VPS:
 
 ```bash
 # [tu máquina]
-ssh-keyscan -t ed25519 <dominio> 2>/dev/null | tee /tmp/vps_known_hosts | ssh-keygen -lf -
+ssh-keyscan -p <puerto SSH> -t ed25519 <dominio> 2>/dev/null | tee /tmp/vps_known_hosts | ssh-keygen -lf -
 # [VPS]: tiene que mostrar la misma huella SHA256
 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
@@ -312,6 +313,7 @@ ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 |---|---|
 | `APP_DOMAIN` | `<dominio>` |
 | `COMPANY_NAME` | `<COMPANY_NAME>`, el mismo texto que en `deploy.sh init` |
+| `VPS_SSH_PORT` | `<puerto SSH>` (`5189` en DonWeb). Si queda vacía, la CI usa el 22 |
 
 Borrar las copias locales:
 
@@ -440,6 +442,14 @@ El job `deploy` queda en rojo. El paso que falló indica en qué estado quedó e
 | «Desplegar», con «la migración ... falló» | `deploy.sh` volvió solo a la versión anterior | Ver el log de la migración, corregir con un commit nuevo y mergear. Ver «Migración fallida a mitad de camino» |
 | «Desplegar», con «la app ... no respondió» | Versión nueva instalada pero sin responder: **sitio caído** | Volver atrás ya mismo con `deploy.sh rollback <sha anterior>` y después investigar |
 | «Probar el sitio» | La app responde por dentro, pero no desde Internet | Revisar nginx, el certificado y el DNS (ver abajo) |
+
+Si «Enviar la configuración» falla con un error de SSH:
+
+| Mensaje | Causa probable |
+|---|---|
+| `Connection timed out` | `VPS_SSH_PORT` vacía o con otro puerto (la CI usa el 22, que el panel de DonWeb cierra), o el firewall del VPS no tiene el puerto SSH (ver [`docs/SERVIDOR.md`](../docs/SERVIDOR.md#firewalls-hay-dos)) |
+| `Host key verification failed` | `VPS_KNOWN_HOSTS` generado con otro host que `VPS_HOST`, o el servidor se reinstaló y cambió su huella: volver a generarlo (paso 7) |
+| `Permission denied (publickey)` | `VPS_SSH_KEY` no corresponde a la clave pública de `~deploy/.ssh/authorized_keys` (paso 6) |
 
 Para ver el motivo en el VPS:
 
@@ -580,9 +590,9 @@ Para aplicar un cambio de la columna derecha, después de mergearlo:
 
 ```bash
 # [tu máquina], desde la raíz del repositorio actualizado (git pull de main)
-ssh root@<dominio> 'rm -rf /root/deploy'
-scp -r deploy root@<dominio>:/root/deploy
-ssh root@<dominio> 'bash /root/deploy/provision.sh'
+ssh -p <puerto SSH> root@<dominio> 'rm -rf /root/deploy'
+scp -P <puerto SSH> -r deploy root@<dominio>:/root/deploy
+ssh -p <puerto SSH> root@<dominio> 'bash /root/deploy/provision.sh'
 ```
 
 `provision.sh` se puede volver a correr: solo cambia lo que difiere. Con `--ssh-endurecido` además deja SSH solo con clave y sin root (DT-1): antes de usarlo, cargar una clave en `/root/.ssh/authorized_keys`, y no cerrar la sesión hasta probar en otra terminal que `operador` entra y puede usar `sudo`.
