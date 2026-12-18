@@ -1,5 +1,5 @@
 /**
- * Tipos del catálogo de administración, derivados de `backend/docs/architecture/API-CONTRACT.md` §6, §8 y §11 (categorías).
+ * Tipos del catálogo de administración, derivados de `backend/docs/architecture/API-CONTRACT.md` §6, §7 (ajuste de stock), §8 y §11 (categorías).
  * Montos y cantidades viajan como `string` (nunca `number`).
  */
 
@@ -86,7 +86,17 @@ export interface ProductUpdateRequest {
   clear_category?: boolean
 }
 
-/** Body de `PUT /api/variants/{id}`. El stock no se edita acá. */
+/**
+ * Body de `POST /api/variants/{id}/stock-movements` para fijar el stock final (admin).
+ * El servidor calcula el delta. La respuesta no se usa.
+ */
+export interface StockAdjustmentRequest {
+  movement_type: 'ADJUSTMENT'
+  /** Stock final, `>= 0`, 3 decimales. Solo enteros en unidades discretas. */
+  target_stock: string
+}
+
+/** Body de `PUT /api/variants/{id}`. El stock no se edita acá: va por `StockAdjustmentRequest`. */
 export interface VariantUpdateRequest {
   label?: string
   barcode?: string

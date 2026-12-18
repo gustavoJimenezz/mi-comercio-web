@@ -8,7 +8,7 @@ Cada tarea dura menos de 30 minutos. Están ordenadas por dependencia: una tarea
 |---|---|---|---|
 | A — Repositorio | T1–T16 (incluye T2a, T2b, T4a, T16a, la ruta base T16b–T16e, T16f, T16g, T16h y T16i) | El agente | Archivos del repositorio. El backend va primero (constitución §4). |
 | B — Configuración | T17–T21 | El usuario, con el runbook | DonWeb, el VPS y GitHub. El agente no tiene acceso al VPS ni a la configuración de GitHub. |
-| C — Verificación | T22–T27 | El usuario, con el agente | Primer despliegue y verificación de los RF sobre el servidor. |
+| C — Verificación | T22, T23, T26 y T27 | El usuario, con el agente | Primer despliegue y verificación de los RF sobre el servidor. T24 y T25 se eliminaron el 2026-12-18; T26 y T27 quedan como deuda técnica. |
 
 Ningún commit ni `git push` sin pedido explícito. Los pasos que requieren push los dispara el usuario.
 
@@ -508,7 +508,7 @@ Estas dudas bloquean algunas tareas:
     - el VPS no tiene Node ni código fuente: solo imágenes.
   - Hecho el 2026-12-18 con el commit `b77ba11`: el job `deploy` queda en verde y «Deployments» lo muestra en `production`. `/mi-comercio/` da 200, `/` da 301 a `/mi-comercio/` y `http://` da 301 a https; `/mi-comercio/api/auth/device` da 200. `alembic current` muestra `0008_user_avatar (head)`. La app no tiene Node y en el VPS solo hay imágenes (`mi-comercio`, `mariadb`, `nginx`). Como `VPS_HOST` es un secreto con el mismo valor que `APP_DOMAIN`, GitHub tapa el dominio en el log y no muestra la URL del entorno; el commit queda registrado igual (RF-16).
 
-- [ ] **T23 [FE]** Desde una caja: cambiar el PIN de `Administrador` y hacer el recorrido manual (autorizar el equipo con Google, entrar con PIN, vender, revisar la hora de la venta, cerrar caja y recargar la página).
+- [x] **T23 [FE]** Desde una caja: cambiar el PIN de `Administrador` y hacer el recorrido manual (autorizar el equipo con Google, entrar con PIN, vender, revisar la hora de la venta, cerrar caja y recargar la página).
   - RF: RF-4, RF-5, RF-8, RF-9, RF-28, RF-29
   - Hecho cuando:
     - el recorrido se completa en `https://<dominio>/mi-comercio/`, y la SPA y la API (`/mi-comercio/api`) se sirven desde el mismo origen;
@@ -516,22 +516,12 @@ Estas dudas bloquean algunas tareas:
     - el PIN `1234` es rechazado;
     - la venta muestra la hora de Argentina;
     - las cookies `pos_device` y `pos_session` tienen `Secure`, `HttpOnly` y `Path=/mi-comercio`.
+  - Hecho el 2026-12-18:
+    - desde afuera: `/mi-comercio/` da 200 con assets relativos (`./assets/…`) y `/mi-comercio/api/auth/device` responde en el mismo origen; `/mi-comercio/api/auth/google/login` redirige a Google con `redirect_uri=https://<dominio>/mi-comercio/api/auth/google/callback`; el logout borra `pos_session` con `Secure; HttpOnly; Path=/mi-comercio; SameSite=lax`;
+    - recorrido del usuario en el navegador: la autorización con Google vuelve a `/mi-comercio/`, el PIN de `Administrador` se cambió y después `1234` es rechazado, la foto de un usuario se ve, la venta muestra la hora de Argentina y la caja se cierra y sobrevive a la recarga;
+    - en DevTools, `pos_device` (vence en 2028) y `pos_session` (de sesión) tienen `HttpOnly`, `Secure`, `SameSite=Lax` y `Path=/mi-comercio`.
 
-- [ ] **T24 [INFRA]** Probar la CI con un PR que rompe un test a propósito.
-  - RF: RF-10, RF-11
-  - Hecho cuando: el PR queda en rojo y no se puede mergear, y al revertir el cambio queda en verde. Después se cierra sin mergear.
-
-- [ ] **T25 [INFRA]** Probar el despliegue en estas situaciones:
-  - dos merges triviales seguidos: el segundo despliegue espera al primero (RF-17);
-  - un despliegue que falla a propósito: el job queda en rojo y se recupera con `deploy.sh rollback` siguiendo el runbook (RF-15);
-  - con 4 despliegues hechos, quedan 3 imágenes `mi-comercio` (RF-22);
-  - un merge que solo cambia una plantilla de nginx (por ejemplo, una cabecera) llega al VPS y la cabecera aparece en `curl -I` (RF-24);
-  - un PR con una plantilla de nginx rota, mergeado a propósito: el job queda en rojo en el paso `config` y el sitio sigue respondiendo con la configuración anterior (RF-24);
-  - cambio de `COMPANY_NAME` en GitHub: el job queda en rojo sin cortar el sitio; `deploy.sh rename <sha>` deja header, `/api/docs`, logs, contenedores y volúmenes con el nombre nuevo, con las ventas intactas, y al volver a correr el job queda en verde (RF-26).
-  - RF: RF-15, RF-17, RF-22, RF-24, RF-26
-  - Hecho cuando: se cumplen las seis situaciones y `deploy.sh status` muestra el tag correcto.
-
-- [ ] **T26 [INFRA]** Probar operación, seguridad y persistencia:
+- [ ] **T26 [INFRA] [DEUDA TÉCNICA]** Probar operación, seguridad y persistencia:
   - `reboot`: la app vuelve sola (RF-20);
   - el proceso de la app termina (`dc exec app sh -c 'kill 1'`): vuelve sola (RF-21). `docker kill` no sirve para esta prueba, porque Docker lo toma como parada manual;
   - `nmap -p 1-65535 <dominio>` desde afuera: solo el puerto SSH (5189), 80 y 443 (RF-6);
@@ -540,14 +530,16 @@ Estas dudas bloquean algunas tareas:
   - `dc run --rm certbot renew --dry-run`: en verde (RF-3).
   - RF: RF-3, RF-6, RF-7, RF-20, RF-21, RF-23
   - Hecho cuando: las seis comprobaciones dan el resultado esperado y quedan anotadas.
+  - **Deuda técnica:** postergada el 2026-12-18 por decisión del usuario. Queda pendiente, sin fecha.
 
-- [ ] **T27 [INFRA]** Validación final (fase 6):
+- [ ] **T27 [INFRA] [DEUDA TÉCNICA]** Validación final (fase 6):
   - tabla RF → tarea → verificación → resultado;
   - `poetry run pytest`, `npm run typecheck`, `npm run build` y `npm test` en verde;
   - revisión de los criterios de finalización de la spec;
   - actualizar el estado en `docs/README.md`.
   - RF: todos
   - Hecho cuando: los 29 RF tienen resultado «cumple» y la fila de la spec en `docs/README.md` dice «Implementada».
+  - **Deuda técnica:** postergada el 2026-12-18 por decisión del usuario. Queda pendiente, sin fecha.
 
 ## Comprobación de cobertura
 
@@ -562,23 +554,23 @@ Estas dudas bloquean algunas tareas:
 | RF-7 | T8, T16f, T18, T26 |
 | RF-8 | T14, T19, T23 |
 | RF-9 | T2, T4, T7, T18, T23 |
-| RF-10 | T12, T20, T24 |
-| RF-11 | T21, T24 |
+| RF-10 | T12, T20 |
+| RF-11 | T21 |
 | RF-12 | T21 |
 | RF-13 | T13, T22 |
 | RF-14 | T4, T10, T22 |
-| RF-15 | T10, T11, T15, T25 |
+| RF-15 | T10, T11, T15 |
 | RF-16 | T10, T13, T16e, T22 |
-| RF-17 | T10, T13, T25 |
+| RF-17 | T10, T13 |
 | RF-18 | T2, T13, T22 |
 | RF-19 | T8, T13, T14, T16f, T16g, T16i, T20 |
 | RF-20 | T4, T7, T18, T26 |
 | RF-21 | T4, T15, T26 |
-| RF-22 | T3, T7, T11, T15, T16i, T25 |
+| RF-22 | T3, T7, T11, T15, T16i |
 | RF-23 | T4, T5, T19, T26 |
-| RF-24 | T9, T10, T11, T13, T15, T16g, T25 |
+| RF-24 | T9, T10, T11, T13, T15, T16g |
 | RF-25 | T2a, T2b, T4a |
-| RF-26 | T4a, T6, T9, T10, T11, T13, T15, T16a, T19, T20, T25 |
+| RF-26 | T4a, T6, T9, T10, T11, T13, T15, T16a, T19, T20 |
 | RF-27 | T16d, T16e, T19, T22 |
 | RF-28 | T16b, T23 |
 | RF-29 | T16c, T23 |

@@ -1,6 +1,6 @@
 /**
  * Modelo del formulario de producto: borradores editables (todo `string`), validación
- * y conversión a los bodies del contrato (alta, edición de ficha y de variantes).
+ * y conversión a los bodies del contrato (alta, edición de ficha y de variantes, ajuste de stock).
  */
 
 import { parseScaled, toDecimalString } from '../../../shared/lib/decimal'
@@ -35,6 +35,8 @@ export interface VariantDraft {
   minStock: string
   /** Solo se usa en variantes nuevas. */
   initialStock: string
+  /** Stock final deseado; solo se usa en variantes existentes (spec 013). */
+  stock: string
   /** True si el último campo editado fue el precio: se envía `final_price` en lugar del margen. */
   priceEdited: boolean
 }
@@ -48,7 +50,16 @@ export interface ProductDraft {
   removedVariantIds: number[]
 }
 
-export type VariantField = 'label' | 'barcode' | 'unit' | 'cost' | 'margin' | 'price' | 'minStock' | 'initialStock'
+export type VariantField =
+  | 'label'
+  | 'barcode'
+  | 'unit'
+  | 'cost'
+  | 'margin'
+  | 'price'
+  | 'minStock'
+  | 'initialStock'
+  | 'stock'
 
 let keySeq = 0
 const nextKey = () => `v${++keySeq}`
@@ -66,6 +77,7 @@ export function newVariantDraft(): VariantDraft {
     price: '',
     minStock: '0',
     initialStock: '0',
+    stock: '0',
     priceEdited: false,
   }
 }
@@ -87,6 +99,7 @@ function variantDraftFrom(v: VariantAdmin): VariantDraft {
     price: v.current_price,
     minStock: v.min_stock,
     initialStock: '0',
+    stock: v.stock,
     priceEdited: false,
   }
 }
@@ -146,7 +159,7 @@ function validateVariant(v: VariantDraft, index: number): string | null {
   const minStockError = validateQuantity(v.minStock, v.unit, `${prefix} — stock mínimo`)
   if (minStockError) return minStockError
   if (v.original === null) return validateQuantity(v.initialStock, v.unit, `${prefix} — stock inicial`)
-  return null
+  return validateQuantity(v.stock, v.unit, `${prefix} — stock`)
 }
 
 /** Primer error del formulario, o `null` si es válido. */
@@ -236,4 +249,14 @@ export function toVariantUpdate(v: VariantDraft): VariantUpdateRequest | null {
   if (!sameScaled(v.minStock, original.min_stock, QUANTITY_SCALE)) body.min_stock = quantity(v.minStock)
 
   return Object.keys(body).length > 0 ? body : null
+}
+
+/**
+ * Stock final a fijar con un `ADJUSTMENT` (3 decimales), o `null` si la variante es nueva
+ * o su stock no cambió respecto del que tenía al abrir el modal (requiere un borrador validado).
+ */
+export function toStockAdjustment(v: VariantDraft): string | null {
+  const original = v.original
+  if (original === null) return null
+  return sameScaled(v.stock, original.stock, QUANTITY_SCALE) ? null : quantity(v.stock)
 }
