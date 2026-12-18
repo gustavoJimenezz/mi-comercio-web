@@ -36,7 +36,7 @@ Constitución → Contexto del agente → Spec → Clarificación → Plan → T
 
 | Spec | Estado |
 |---|---|
-| [`001-despliegue-vps-donweb`](specs/001-despliegue-vps-donweb/spec.md) | En implementación: 32 de 38 tareas hechas (fases A y B completas; falta la fase C, el primer despliegue y la verificación) |
+| [`001-despliegue-vps-donweb`](specs/001-despliegue-vps-donweb/spec.md) | En implementación: 34 de 39 tareas hechas (fases A y B completas; fase C: T22 hecha, faltan T23 a T27) |
 
 ## Prompts por fase
 

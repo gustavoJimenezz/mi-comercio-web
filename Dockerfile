@@ -1,6 +1,6 @@
 # Imagen de producción del POS: backend FastAPI + build del frontend (spec 001, RF-9 y RF-18).
 # Se construye en la CI, nunca en el VPS:
-#   docker build --build-arg COMPANY_NAME="<nombre del comercio>" -t pos-app:<sha> .
+#   docker build --build-arg COMPANY_NAME="<nombre del comercio>" -t mi-comercio:<sha> .
 # COMPANY_NAME (variable de GitHub) es la única fuente del nombre del comercio (RF-26):
 # nombra el header del frontend, el backend, la carpeta de logs y, en el VPS, los
 # contenedores y volúmenes (deploy.sh lo lee de esta imagen).

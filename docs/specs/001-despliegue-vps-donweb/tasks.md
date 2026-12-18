@@ -6,7 +6,7 @@ Cada tarea dura menos de 30 minutos. Están ordenadas por dependencia: una tarea
 
 | Fase | Tareas | Quién | Qué |
 |---|---|---|---|
-| A — Repositorio | T1–T16 (incluye T2a, T2b, T4a, T16a, la ruta base T16b–T16e, T16f, T16g y T16h) | El agente | Archivos del repositorio. El backend va primero (constitución §4). |
+| A — Repositorio | T1–T16 (incluye T2a, T2b, T4a, T16a, la ruta base T16b–T16e, T16f, T16g, T16h y T16i) | El agente | Archivos del repositorio. El backend va primero (constitución §4). |
 | B — Configuración | T17–T21 | El usuario, con el runbook | DonWeb, el VPS y GitHub. El agente no tiene acceso al VPS ni a la configuración de GitHub. |
 | C — Verificación | T22–T27 | El usuario, con el agente | Primer despliegue y verificación de los RF sobre el servidor. |
 
@@ -40,12 +40,12 @@ Estas dudas bloquean algunas tareas:
 
   El `.dockerignore` sigue la lista del plan.
   - RF: RF-9, RF-18
-  - Hecho cuando: `docker build -t pos-app:test .` termina sin errores. Con `docker run --rm pos-app:test`:
+  - Hecho cuando: `docker build -t mi-comercio:test .` termina sin errores. Con `docker run --rm mi-comercio:test`:
     - `date +%z` imprime `-0300`;
     - `id -un` imprime `pos`;
     - `ls /app/frontend/dist/index.html` existe.
 
-    `docker image ls pos-app:test` muestra menos de 400 MB.
+    `docker image ls mi-comercio:test` muestra menos de 400 MB.
 
 - [x] **T2a [BE]** Nombre del comercio configurable en el backend:
   - crear `backend/infrastructure/web/company.py` con `get_company_name()` (lee `POS_COMPANY_NAME`, `POS` por defecto) y `company_slug(name)`;
@@ -60,7 +60,7 @@ Estas dudas bloquean algunas tareas:
 - [x] **T2b [INFRA]** En la etapa final del `Dockerfile`, `ARG VITE_COMPANY_NAME` y `ENV POS_COMPANY_NAME=${VITE_COMPANY_NAME}`. Actualizar el comentario de la ruta de los logs.
   - RF: RF-25
   - Nota: desde T4a el build arg se llama `COMPANY_NAME` y alimenta frontend y backend (RF-26).
-  - Hecho cuando: con `docker build --build-arg VITE_COMPANY_NAME="Almacén Don José" -t pos-app:test .`, `docker run --rm pos-app:test python3 -c "from infrastructure.web.logging_config import setup_logging; print(setup_logging())"` imprime `/home/pos/.local/share/almacen-don-jose/pos.log`, y con `-e POS_COMPANY_NAME=Otro` imprime `/home/pos/.local/share/otro/pos.log`. Sin el build arg, la ruta es `/home/pos/.local/share/pos/pos.log`.
+  - Hecho cuando: con `docker build --build-arg VITE_COMPANY_NAME="Almacén Don José" -t mi-comercio:test .`, `docker run --rm mi-comercio:test python3 -c "from infrastructure.web.logging_config import setup_logging; print(setup_logging())"` imprime `/home/pos/.local/share/almacen-don-jose/pos.log`, y con `-e POS_COMPANY_NAME=Otro` imprime `/home/pos/.local/share/otro/pos.log`. Sin el build arg, la ruta es `/home/pos/.local/share/pos/pos.log`.
 
 - [x] **T3 [INFRA]** Crear `deploy/mariadb/50-pos.cnf` y `deploy/docker/daemon.json`:
   - `50-pos.cnf` (sección `[mysqld]`): `innodb_buffer_pool_size=128M`, `performance_schema=OFF` y `max_connections=40`;
@@ -94,7 +94,7 @@ Estas dudas bloquean algunas tareas:
   - `.gitignore`: `backend.env`.
   - RF: RF-25, RF-26
   - Hecho cuando:
-    - con `docker build --build-arg COMPANY_NAME="Almacén Don José" -t pos-app:test .`, el bundle contiene el nombre y, en la imagen, `company_slug(get_company_name())` imprime `almacen-don-jose` y `setup_logging()` imprime `/home/pos/.local/share/almacen-don-jose/pos.log`;
+    - con `docker build --build-arg COMPANY_NAME="Almacén Don José" -t mi-comercio:test .`, el bundle contiene el nombre y, en la imagen, `company_slug(get_company_name())` imprime `almacen-don-jose` y `setup_logging()` imprime `/home/pos/.local/share/almacen-don-jose/pos.log`;
     - en una copia de `/srv/mi-comercio` con `APP_INSTANCE=almacen-don-jose` en `.env.instance`, `config -q` es válido y sin `.env.instance` falla con un mensaje claro;
     - `up -d` crea los volúmenes `almacen-don-jose_db_data` y `almacen-don-jose_avatars` y los contenedores `almacen-don-jose-*`; `migrate` termina con código 0, `/api/auth/device` responde 200 y no hay puertos publicados;
     - `git check-ignore deploy/backend.env` lo confirma.
@@ -181,8 +181,8 @@ Estas dudas bloquean algunas tareas:
   - chequeo de salud con `exec -T app python3`, hasta 30 segundos. Si no responde, sale con código 1;
   - si cambiaron las plantillas de nginx, `up -d --force-recreate nginx`; si cambió `compose.yml`, `up -d --remove-orphans`.
   - RF: RF-14, RF-15, RF-16, RF-17, RF-24, RF-26
-  - Hecho cuando: localmente, con el compose de T4 y `config/test/` de T9, `docker save pos-app:test | gzip | deploy/deploy.sh deploy test` deja la app sana con el tag `test` en `.env.image`. Un cambio en una plantilla de nginx dentro de `config/test/` termina recreando nginx con la plantilla nueva. Una imagen cuya migración falla a propósito sale con código 1 y la app sigue con el tag anterior. Dos ejecuciones simultáneas no corren en paralelo.
-  - Nota (2026-12-17): antes de `docker load`, la imagen se guarda en disco (tope de 2 GB) y se revisa que `manifest.json` e `index.json` traigan **solo** el tag `pos-app:<sha>`. `docker load` pisa cualquier tag que venga en el archivo, y una imagen llamada `nginx:stable-alpine` o `mariadb:10.11` reemplazaría a las oficiales.
+  - Hecho cuando: localmente, con el compose de T4 y `config/test/` de T9, `docker save mi-comercio:test | gzip | deploy/deploy.sh deploy test` deja la app sana con el tag `test` en `.env.image`. Un cambio en una plantilla de nginx dentro de `config/test/` termina recreando nginx con la plantilla nueva. Una imagen cuya migración falla a propósito sale con código 1 y la app sigue con el tag anterior. Dos ejecuciones simultáneas no corren en paralelo.
+  - Nota (2026-12-17): antes de `docker load`, la imagen se guarda en disco (tope de 2 GB) y se revisa que `manifest.json` e `index.json` traigan **solo** el tag `mi-comercio:<sha>`. `docker load` pisa cualquier tag que venga en el archivo, y una imagen llamada `nginx:stable-alpine` o `mariadb:10.11` reemplazaría a las oficiales.
     - Como `50-pos.cnf` se monta como archivo suelto, MariaDB se recrea (`up -d --wait --force-recreate`) en lugar de `restart`.
     - nginx queda siempre levantado al final, porque en el primer despliegue puede no estar corriendo.
     - La limpieza de imágenes y carpetas `config/` queda para T11.
@@ -196,13 +196,13 @@ Estas dudas bloquean algunas tareas:
       - dos despliegues simultáneos: el segundo espera y empieza cuando termina el primero.
 
 - [x] **T11 [INFRA]** Agregar a `deploy/deploy.sh`:
-  - limpieza de imágenes `pos-app` y de carpetas `config/<sha>/` al terminar `deploy`, conservando las 3 más nuevas, y `docker image prune -f`;
+  - limpieza de imágenes `mi-comercio` y de carpetas `config/<sha>/` al terminar `deploy`, conservando las 3 más nuevas, y `docker image prune -f`;
   - `rollback <sha> [--downgrade <rev>]`, que también vuelve a aplicar `config/<sha>/` de esa versión;
   - `rename <sha>` (RF-26): `down` del proyecto viejo sin `-v`, copia de `db_data`, `avatars`, `letsencrypt` y `certbot_webroot` a volúmenes `<nuevo>_*` con `mariadb:10.11` como imagen auxiliar, comparación de cantidad de archivos y tamaño, `.env.instance` nuevo y los pasos de `deploy <sha>` con la imagen ya cargada; si algo falla, borra los volúmenes nuevos, restaura `.env.instance` y levanta el nombre viejo. Los volúmenes viejos no se borran;
   - `status`, que lista además `APP_INSTANCE` y los volúmenes de nombres anteriores;
   - `--help`, con la advertencia de que el downgrade puede perder datos.
   - RF: RF-15, RF-22, RF-24, RF-26
-  - Hecho cuando: localmente, después de 4 despliegues con tags distintos quedan 3 imágenes `pos-app` y 3 carpetas `config/`. `rollback <tag-anterior>` deja la app sana con ese tag, y `status` muestra el tag activo y las imágenes disponibles. Con una imagen construida con otro `COMPANY_NAME`, `deploy` sale con código 1 sin parar la app, y `rename <sha>` deja todo con el nombre nuevo, con los datos de la base y los avatares intactos y los volúmenes viejos listados en `status`.
+  - Hecho cuando: localmente, después de 4 despliegues con tags distintos quedan 3 imágenes `mi-comercio` y 3 carpetas `config/`. `rollback <tag-anterior>` deja la app sana con ese tag, y `status` muestra el tag activo y las imágenes disponibles. Con una imagen construida con otro `COMPANY_NAME`, `deploy` sale con código 1 sin parar la app, y `rename <sha>` deja todo con el nombre nuevo, con los datos de la base y los avatares intactos y los volúmenes viejos listados en `status`.
   - Nota (2026-12-17): las 3 versiones que se conservan son las 3 últimas cuya configuración llegó (`config/<sha>`), más la activa. No se ordena por fecha de construcción de la imagen, porque un build que solo cambia etiquetas, o un build reproducible, la repite.
     - `deploy`, `rollback` y `rename` comparten los pasos desde la imagen cargada (`activate_version`). Si la migración falla, `rollback` también vuelve a la versión que estaba.
     - Con terminal, `rollback --downgrade` y `rename` piden escribir `si`; sin terminal siguen, y la advertencia está en `--help`.
@@ -249,7 +249,7 @@ Estas dudas bloquean algunas tareas:
     - `VPS_KNOWN_HOSTS` tiene que generarse con el mismo valor que `VPS_HOST` (`ssh-keyscan <VPS_HOST>`): la huella se busca por ese nombre.
     - Con varios merges seguidos, la `concurrency` de GitHub deja solo el último en espera; como incluye a los anteriores, se despliega igual.
     - Simulado contra un servidor SSH en un contenedor, con el `sudoers` y el drop-in de SSH del repo, la clave con `restrict` y un `deploy.sh` de prueba. Los pasos del YAML se corrieron con `bash -eo pipefail`:
-      - `config` y `deploy` llegan como root con el sha, el tar con los archivos esperados y la imagen con el tag `pos-app:<sha>`;
+      - `config` y `deploy` llegan como root con el sha, el tar con los archivos esperados y la imagen con el tag `mi-comercio:<sha>`;
       - la clave queda en 600, no aparece en el log y se borra al final;
       - fallan, con el borrado de la clave igual: una huella distinta («Host key verification failed»), un `docker save` que falla y un `deploy.sh` que sale con error;
       - la clave no puede usar sudo para otro comando, abrir una terminal, hacer túneles ni entrar como root.
@@ -290,7 +290,7 @@ Estas dudas bloquean algunas tareas:
   - Nota (2026-12-17): se sumaron dos secciones:
     - «Migración fallida a mitad de camino» (caso límite de la spec): MariaDB no deshace el DDL; se corrige hacia adelante o a mano antes de `rollback`;
     - una tabla de «qué paso del job falló → en qué estado quedó el sitio → qué hacer».
-    - La vuelta atrás con migración muestra cómo leer el head de cada imagen sin base (`docker run --entrypoint alembic pos-app:<sha> heads`, probado), y recuerda que el próximo merge vuelve a desplegar `main`.
+    - La vuelta atrás con migración muestra cómo leer el head de cada imagen sin base (`docker run --entrypoint alembic mi-comercio:<sha> heads`, probado), y recuerda que el próximo merge vuelve a desplegar `main`.
     - «Disco» advierte no usar `docker system prune --volumes` ni `docker volume prune`.
     - Corrección: Let's Encrypt dejó de mandar mails de vencimiento en 2025, así que `CERTBOT_EMAIL` ya no es una alerta. Se corrigieron el runbook, `deploy/.env.example`, el mensaje de `init-cert.sh` y `plan.md`, y el runbook indica revisar el vencimiento una vez por mes.
 
@@ -363,7 +363,7 @@ Estas dudas bloquean algunas tareas:
     - `/mi-comercio/api/docs` carga `/mi-comercio/openapi.json`;
     - `/otra-cosa` responde 404;
     - `deploy.sh config` rechaza una `APP_BASE_PATH` inválida y un `backend.env` con `PUBLIC_BASE_URL`.
-  - Hecho el 2026-12-17, con la imagen `pos-app:v1` (T16b y T16c) desplegada con `deploy.sh config` y `deploy` en `srv-pos` del scratchpad (29 s):
+  - Hecho el 2026-12-17, con la imagen `mi-comercio:v1` (T16b y T16c) desplegada con `deploy.sh config` y `deploy` en `srv-pos` del scratchpad (29 s):
     - `/` y `/mi-comercio` → 301 a `/mi-comercio/` (conserva `?x=1`); `/mi-comercio/` 200 y sus dos `./assets` 200; `/mi-comercio/api/auth/device` 200; `/mi-comercio/api/auth/users` 401; `/mi-comercio/api/docs` pide `'/mi-comercio/openapi.json'`, que responde 200; `/otra-cosa`, `/api/auth/device`, `/%6Di-comercio/…` y `/mi-comercio-x/` → 404; HSTS también en los 404;
     - nginx usa un `map` sobre `$request_uri` en lugar de `rewrite` (ver plan). Con un servidor de eco detrás de la misma plantilla, la app recibe exactamente la URI sin el prefijo: parámetros, `caf%C3%A9%20con%20leche` y `%2F` intactos. Los segmentos `..` se pasan sin normalizar, igual que el `proxy_pass` anterior;
     - en la app, `PUBLIC_BASE_URL=https://pos.ejemplo.com.ar/mi-comercio` (armada por compose); `/mi-comercio/api/auth/google/login` deja `pos_oauth` con `path=/mi-comercio` y manda a Google el `redirect_uri` `https://pos.ejemplo.com.ar/mi-comercio/api/auth/google/callback`;
@@ -407,7 +407,7 @@ Estas dudas bloquean algunas tareas:
     - runbook: convenciones con root, paso 1 sin `ssh-copy-id`, paso 2 con `passwd` primero, subida a `/root/deploy` y verificaciones como root; paso 6 y «Qué se actualiza solo» con `root@<dominio>`.
 
 - [x] **T16g [INFRA]** Renombrar la carpeta del servidor de `/srv/pos` a `/srv/mi-comercio` (pedido del operador, 2026-12-17; no cambia la spec: la ruta es del plan):
-  - reemplazo en `provision.sh`, `deploy.sh`, `init-cert.sh`, el sudoers de `deploy`, `app-certbot-renew.service`, `ci.yml`, `compose.yml`, los `.env.example`, el runbook, el plan, las tareas y la nota de la spec. No cambian el nombre de la imagen (`pos-app`) ni el usuario de la base (`pos`);
+  - reemplazo en `provision.sh`, `deploy.sh`, `init-cert.sh`, el sudoers de `deploy`, `app-certbot-renew.service`, `ci.yml`, `compose.yml`, los `.env.example`, el runbook, el plan, las tareas y la nota de la spec. No cambian el nombre de la imagen ni el usuario de la base (`pos`);
   - en el VPS, donde ya había corrido `provision.sh` con `/srv/pos`: volver a subir `deploy/`, correr `provision.sh` y borrar `/srv/pos`, que solo tenía plantillas vacías.
   - RF: RF-19, RF-24
   - Hecho cuando: no queda ninguna mención de `/srv/pos`; el sudoers y la CI apuntan a la misma ruta; en un contenedor, `provision.sh` nuevo sobre el anterior reemplaza el sudoers y la unidad, y `deploy` puede correr `sudo /srv/mi-comercio/bin/deploy.sh` (el comando de la CI) pero no la ruta vieja.
@@ -432,6 +432,17 @@ Estas dudas bloquean algunas tareas:
     - configuración SSH de la CI con `Port 5189`: entra como `deploy` (clave `restrict`); con `VPS_SSH_PORT` vacía usa el 22 y da `Connection timed out`. La validación del paso «Verificar» rechaza `abc` y `51.89`;
     - OpenSSH también aceptó la huella sin la forma `[host]:puerto`, así que el runbook no la pone como causa de `Host key verification failed`. Lo que sí falla es generarla sin `-p`: con el 22 cerrado, `ssh-keyscan` no devuelve nada.
   - En el VPS: volver a subir `deploy/` y correr `provision.sh`. Reemplaza el arreglo manual del 5189 por la regla generada (`{ 22, 5189 }`).
+
+- [x] **T16i [INFRA]** Renombrar la imagen de la app a `mi-comercio` (pedido del operador, 2026-12-18; no cambia la spec: el nombre de la imagen es del plan). Va después de T22 porque el pedido llegó con la app ya desplegada (`b77ba11`).
+  - reemplazo en `deploy.sh` (`IMAGE_REPO`), `compose.yml`, `ci.yml`, el `Dockerfile`, el runbook, el plan y todas las tareas, incluidas las notas de las ya hechas: el nombre anterior no queda en el repositorio. No cambian el resto de los nombres con `pos` (cookies, variables `POS_*`, `50-pos.cnf`, el usuario de base por defecto ni la clave `pos_deploy`);
+  - transición en el VPS, **antes** de mergear: `deploy.sh` corre como root y no llega con el despliegue, así que el `deploy.sh` viejo rechazaría la imagen nueva y el `deploy.sh` nuevo no vería la vieja. Pasos: agregarle a la imagen activa el tag `mi-comercio:<sha>` (`docker tag`) y sacarle el anterior (`docker rmi`, que solo quita el nombre); cambiar a `mi-comercio:` la imagen de `/srv/mi-comercio/compose.yml` y de cada `/srv/mi-comercio/config/<sha>/compose.yml`, para que `dc` y `rollback` encuentren la imagen; subir `deploy/` de la rama, correr `provision.sh` y mergear.
+  - Nota (2026-12-18): al editar en el VPS, `/srv/mi-comercio/compose.yml` quedó vacío y `dc` y `deploy.sh status` respondían `empty compose file`; los contenedores siguieron andando. Se arregla copiando la versión de la rama con `install -m 644 -o root -g root`. Para cambiar los `config/<sha>/compose.yml`, `sed -i`: redirigir la salida de `sed` al mismo archivo lo vacía.
+  - RF: RF-19, RF-22
+  - Hecho cuando: `grep` no encuentra el nombre anterior en el repositorio ni en `/srv/mi-comercio`; `bash -n deploy/deploy.sh` y `docker compose config` pasan; después del merge, el job `deploy` queda en verde, `dc images` muestra solo `mi-comercio` para la app y `deploy.sh status` lista `mi-comercio:b77ba11` y la versión nueva.
+  - Hecho el 2026-12-18:
+    - en el repositorio, `grep -rn` no encuentra el nombre anterior; `bash -n deploy/deploy.sh` pasa, y `docker compose config` con un `.env` de prueba da `mi-comercio:<tag>` en `migrate` y `app`;
+    - en el VPS, la imagen activa tiene solo el tag `mi-comercio:b77ba11…`, `/srv/mi-comercio/bin/deploy.sh` tiene `IMAGE_REPO="mi-comercio"` y `/srv/mi-comercio/compose.yml` volvió a tener la versión de la rama (5449 bytes);
+    - el operador la dio por completa antes del merge; el job `deploy` del merge confirma el primer despliegue con `mi-comercio`.
 
 ## Fase B — Configuración (usuario)
 
@@ -486,7 +497,7 @@ Estas dudas bloquean algunas tareas:
 
 ## Fase C — Primer despliegue y verificación
 
-- [ ] **T22 [INFRA]** Mergear el PR de T20. Es el primer despliegue automático.
+- [x] **T22 [INFRA]** Mergear el PR de T20. Es el primer despliegue automático.
   - RF: RF-1, RF-2, RF-13, RF-14, RF-16, RF-18, RF-27
   - Hecho cuando:
     - el job `deploy` queda en verde sin intervención;
@@ -495,6 +506,7 @@ Estas dudas bloquean algunas tareas:
     - `curl -I http://<dominio>` devuelve 301 a https;
     - `dc run --rm migrate alembic current` muestra el head;
     - el VPS no tiene Node ni código fuente: solo imágenes.
+  - Hecho el 2026-12-18 con el commit `b77ba11`: el job `deploy` queda en verde y «Deployments» lo muestra en `production`. `/mi-comercio/` da 200, `/` da 301 a `/mi-comercio/` y `http://` da 301 a https; `/mi-comercio/api/auth/device` da 200. `alembic current` muestra `0008_user_avatar (head)`. La app no tiene Node y en el VPS solo hay imágenes (`mi-comercio`, `mariadb`, `nginx`). Como `VPS_HOST` es un secreto con el mismo valor que `APP_DOMAIN`, GitHub tapa el dominio en el log y no muestra la URL del entorno; el commit queda registrado igual (RF-16).
 
 - [ ] **T23 [FE]** Desde una caja: cambiar el PIN de `Administrador` y hacer el recorrido manual (autorizar el equipo con Google, entrar con PIN, vender, revisar la hora de la venta, cerrar caja y recargar la página).
   - RF: RF-4, RF-5, RF-8, RF-9, RF-28, RF-29
@@ -512,7 +524,7 @@ Estas dudas bloquean algunas tareas:
 - [ ] **T25 [INFRA]** Probar el despliegue en estas situaciones:
   - dos merges triviales seguidos: el segundo despliegue espera al primero (RF-17);
   - un despliegue que falla a propósito: el job queda en rojo y se recupera con `deploy.sh rollback` siguiendo el runbook (RF-15);
-  - con 4 despliegues hechos, quedan 3 imágenes `pos-app` (RF-22);
+  - con 4 despliegues hechos, quedan 3 imágenes `mi-comercio` (RF-22);
   - un merge que solo cambia una plantilla de nginx (por ejemplo, una cabecera) llega al VPS y la cabecera aparece en `curl -I` (RF-24);
   - un PR con una plantilla de nginx rota, mergeado a propósito: el job queda en rojo en el paso `config` y el sitio sigue respondiendo con la configuración anterior (RF-24);
   - cambio de `COMPANY_NAME` en GitHub: el job queda en rojo sin cortar el sitio; `deploy.sh rename <sha>` deja header, `/api/docs`, logs, contenedores y volúmenes con el nombre nuevo, con las ventas intactas, y al volver a correr el job queda en verde (RF-26).
@@ -559,10 +571,10 @@ Estas dudas bloquean algunas tareas:
 | RF-16 | T10, T13, T16e, T22 |
 | RF-17 | T10, T13, T25 |
 | RF-18 | T2, T13, T22 |
-| RF-19 | T8, T13, T14, T16f, T16g, T20 |
+| RF-19 | T8, T13, T14, T16f, T16g, T16i, T20 |
 | RF-20 | T4, T7, T18, T26 |
 | RF-21 | T4, T15, T26 |
-| RF-22 | T3, T7, T11, T15, T25 |
+| RF-22 | T3, T7, T11, T15, T16i, T25 |
 | RF-23 | T4, T5, T19, T26 |
 | RF-24 | T9, T10, T11, T13, T15, T16g, T25 |
 | RF-25 | T2a, T2b, T4a |
