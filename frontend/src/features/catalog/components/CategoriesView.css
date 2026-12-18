@@ -1,5 +1,4 @@
 /* Admin › Categorías. Reutiliza el layout de InventoryView.css (.inventory-*). */
-.categories-new { width: 280px; }
 .categories-edit { width: 100%; max-width: 320px; padding: 4px 8px; }
 .categories-count { width: 110px; }
 .categories-actions { width: 1%; text-align: right; }
