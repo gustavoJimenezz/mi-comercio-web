@@ -27,12 +27,13 @@ Constitución → Contexto del agente → Spec → Clarificación → Plan → T
 | Specs | `specs/NNN-<nombre>/` | `spec.md` (QUÉ y POR QUÉ), `plan.md` (CÓMO, por entorno), `tasks.md` (solo si hay trabajo pendiente) |
 | Contrato REST | `../backend/docs/architecture/API-CONTRACT.md` | Fuente de los tipos TS. Se actualiza antes que el frontend |
 | Esquema y estructura | `../backend/docs/architecture/SCHEMA-DB.md`, `../backend/docs/architecture/README_ESTRUCTURE_BACKEND.md` | Tablas y capas del backend |
+| Producción `[INFRA]` | `../deploy/README.md` (runbook), `../deploy/`, `../Dockerfile`, `../.github/workflows/ci.yml` | Despliegue en el VPS, CI/CD y operación (spec 001) |
 
 ## Specs
 
 | Spec | Estado |
 |---|---|
-| [`001-despliegue-vps-donweb`](specs/001-despliegue-vps-donweb/spec.md) | Tareas listas: 0 de 27 hechas |
+| [`001-despliegue-vps-donweb`](specs/001-despliegue-vps-donweb/spec.md) | En implementación: 24 de 35 tareas hechas (fase A del repositorio completa, con la ruta base; faltan las fases B y C, a cargo del usuario) |
 
 ## Prompts por fase
 
@@ -44,7 +45,8 @@ Quiero construir: <funcionalidad en 1-2 frases>. Toca backend y frontend.
 Lee docs/constitution.md y usa docs/templates/spec.md como plantilla. NO escribas código.
 Hazme preguntas de una en una (máximo 6) sobre usuarios, permisos, casos límite,
 errores y alcance. Al terminar, genera docs/specs/NNN-<nombre>/spec.md con todas las
-secciones: RF numerados (RF-1, RF-2…) en notación EARS y etiquetados [BE] o [FE],
+secciones: RF numerados (RF-1, RF-2…) en notación EARS y etiquetados [BE], [FE] o
+[INFRA] (servidor, despliegue, CI),
 impacto en contrato y esquema, casos límite, fuera de alcance, criterios de
 finalización y dudas abiertas. Solo el QUÉ y el POR QUÉ, nunca el CÓMO.
 ```
@@ -55,7 +57,8 @@ Revisa docs/specs/NNN-<nombre>/spec.md como un QA profesional, contrastándola c
 docs/constitution.md, backend/docs/constitution.md, frontend/docs/constitution.md y
 backend/docs/architecture/API-CONTRACT.md. Lista ambigüedades, contradicciones, casos
 límite ausentes, RF [BE] que no se pueden verificar con un test, RF [FE] que no se
-pueden verificar en un recorrido manual, endpoints que faltan en el contrato y
+pueden verificar en un recorrido manual, RF [INFRA] que no se pueden verificar con un
+comando, endpoints que faltan en el contrato y
 conflictos con alguna constitución. Indica el RF afectado.
 Solo detecta: no resuelvas ni edites la spec.
 ```
@@ -65,11 +68,13 @@ Después: «Resuelve estos puntos con mis respuestas: <respuestas>. Actualiza la
 ```text
 Lee docs/constitution.md, backend/docs/constitution.md, frontend/docs/constitution.md y
 docs/specs/NNN-<nombre>/spec.md. NO escribas código.
-Genera docs/specs/NNN-<nombre>/plan.md en dos partes:
+Genera docs/specs/NNN-<nombre>/plan.md con una parte por entorno que toque:
 - Backend por capa: dominio, aplicación, infraestructura, migración y cambios en
   API-CONTRACT.md y SCHEMA-DB.md, con los tests por RF [BE].
 - Frontend por feature: components, hooks, services, types, lib; endpoints que
   consume y sus tipos; estado (Zustand o local); atajos de teclado.
+- Infraestructura (si hay RF [INFRA]): archivos de deploy/, Dockerfile y CI, qué
+  corre en el servidor y con qué permisos, y el comando que verifica cada RF [INFRA].
 Agrega las decisiones técnicas justificadas (con la alternativa descartada). Indica qué
 RF cubre cada parte; ningún RF puede quedar sin cubrir. Si algo choca con alguna
 constitución, detente y avísame.
@@ -78,8 +83,8 @@ constitución, detente y avísame.
 ### 4. Tareas
 ```text
 Lee docs/specs/NNN-<nombre>/plan.md y genera docs/specs/NNN-<nombre>/tasks.md:
-tareas T1…Tn de menos de 30 minutos, etiquetadas [BE] o [FE] y ordenadas por
-dependencia (backend y contrato antes que el frontend que los consume), cada una con
+tareas T1…Tn de menos de 30 minutos, etiquetadas [BE], [FE] o [INFRA] y ordenadas
+por dependencia (backend y contrato antes que el frontend que los consume), cada una con
 checkbox, los RF que cubre y una línea "Hecho cuando:" verificable. Al final,
 comprueba que todos los RF aparecen en al menos una tarea.
 ```
@@ -89,7 +94,9 @@ comprueba que todos los RF aparecen en al menos una tarea.
 Lee AGENTS.md, docs/constitution.md, el AGENTS.md y la constitución del entorno de la
 tarea, y docs/specs/NNN-<nombre>/ (spec, plan y tareas). Implementa SOLO la tarea Tn.
 Si es [BE], ejecuta poetry run pytest desde backend/; si es [FE], npm run typecheck y
-npm run build desde frontend/. Muéstrame el resultado, marca Tn como hecha en
+npm run build desde frontend/; si es [INFRA], los comandos de su "Hecho cuando:"
+(bash -n, docker compose config, pruebas en contenedores; nunca contra producción).
+Muéstrame el resultado, marca Tn como hecha en
 tasks.md y PÁRATE: no empieces la siguiente.
 ```
 

@@ -6,7 +6,7 @@ Cada tarea dura menos de 30 minutos. Están ordenadas por dependencia: una tarea
 
 | Fase | Tareas | Quién | Qué |
 |---|---|---|---|
-| A — Repositorio | T1–T16 (incluye T2a, T2b, T4a y T16a) | El agente | Archivos del repositorio. El backend va primero (constitución §4). |
+| A — Repositorio | T1–T16 (incluye T2a, T2b, T4a, T16a y la ruta base T16b–T16e) | El agente | Archivos del repositorio. El backend va primero (constitución §4). |
 | B — Configuración | T17–T21 | El usuario, con el runbook | DonWeb, el VPS y GitHub. El agente no tiene acceso al VPS ni a la configuración de GitHub. |
 | C — Verificación | T22–T27 | El usuario, con el agente | Primer despliegue y verificación de los RF sobre el servidor. |
 
@@ -17,8 +17,8 @@ Ningún commit ni `git push` sin pedido explícito. Los pasos que requieren push
 Estas dudas bloquean algunas tareas:
 
 - [x] Confirmar que las imágenes base (`python`, `node`, `mariadb`, `nginx`, `certbot`), el repositorio oficial de Docker y las acciones oficiales de GitHub no cuentan como «dependencias nuevas». Bloquea **T2**, **T4**, **T5**, **T7** y **T12**. Aprobado por el usuario el 2026-12-17.
-- [ ] Definir el email para Let's Encrypt (`CERTBOT_EMAIL`). Bloquea **T19**.
-- [ ] Elegir el dominio (única duda abierta de la spec). Bloquea **T17**.
+- [x] Definir el email para Let's Encrypt (`CERTBOT_EMAIL`). Bloquea **T19**. Resuelto el 2026-12-17: lo carga el usuario en `/srv/pos/.env` en T19; no va en el repositorio.
+- [x] Elegir el dominio (única duda abierta de la spec). Bloquea **T17**. Resuelto el 2026-12-17: el nombre de host del VPS, `vps-6785810-x.dattaweb.com`, con la ruta base `/mi-comercio` (RF-27 a RF-29, tareas T16b a T16e).
 
 ## Fase A — Repositorio
 
@@ -169,7 +169,7 @@ Estas dudas bloquean algunas tareas:
     - la versión tiene que ser un sha válido.
     Normalización: igual a `company_slug` en 11 nombres en español (acentos, ñ, ü, símbolos). Difiere solo en letras que NFKD no descompone (`Ærø Straße`: bash `aero-strasse`, Python `r-strae`); el primer despliegue detecta esa diferencia (T10). Con certificado, la plantilla HTTPS se valida activa; sin certificado queda `.disabled` y no se evalúa hasta que exista (al activarla, `init-cert.sh` corre `nginx -t` y vuelve atrás si falla).
 
-- [ ] **T10 [INFRA]** Agregar a `deploy/deploy.sh` el subcomando `deploy <sha>`:
+- [x] **T10 [INFRA]** Agregar a `deploy/deploy.sh` el subcomando `deploy <sha>`:
   - `flock`;
   - `gunzip | docker load` desde stdin;
   - obtiene de la imagen el nombre normalizado (`company_slug(get_company_name())`) y lo compara con `.env.instance`; si difieren, sale con código 1 antes de parar la app, con el mensaje que remite a `rename` (RF-26);
@@ -182,8 +182,20 @@ Estas dudas bloquean algunas tareas:
   - si cambiaron las plantillas de nginx, `up -d --force-recreate nginx`; si cambió `compose.yml`, `up -d --remove-orphans`.
   - RF: RF-14, RF-15, RF-16, RF-17, RF-24, RF-26
   - Hecho cuando: localmente, con el compose de T4 y `config/test/` de T9, `docker save pos-app:test | gzip | deploy/deploy.sh deploy test` deja la app sana con el tag `test` en `.env.image`. Un cambio en una plantilla de nginx dentro de `config/test/` termina recreando nginx con la plantilla nueva. Una imagen cuya migración falla a propósito sale con código 1 y la app sigue con el tag anterior. Dos ejecuciones simultáneas no corren en paralelo.
+  - Nota (2026-12-17): antes de `docker load`, la imagen se guarda en disco (tope de 2 GB) y se revisa que `manifest.json` e `index.json` traigan **solo** el tag `pos-app:<sha>`. `docker load` pisa cualquier tag que venga en el archivo, y una imagen llamada `nginx:stable-alpine` o `mariadb:10.11` reemplazaría a las oficiales.
+    - Como `50-pos.cnf` se monta como archivo suelto, MariaDB se recrea (`up -d --wait --force-recreate`) en lugar de `restart`.
+    - nginx queda siempre levantado al final, porque en el primer despliegue puede no estar corriendo.
+    - La limpieza de imágenes y carpetas `config/` queda para T11.
+    - Probado localmente con `APP_DIR` en el scratchpad:
+      - primer despliegue sano en 25 s, con `APP_IMAGE_TAG=test` y redirección 301 en el puerto 80;
+      - un cambio de plantilla y de `50-pos.cnf` recrea nginx (aparece la cabecera nueva) y MariaDB (`max_connections` 41); un despliegue sin cambios no recrea nada;
+      - un cambio en `compose.yml` recrea el servicio afectado;
+      - una migración que falla sale con código 1, vuelve a `config/test2/` y la app sigue con `test2` (alembic en `0008_user_avatar`);
+      - con otro nombre de comercio sale con código 1, remite a `rename` y no toca la app;
+      - se rechazan: un tag distinto del sha, una imagen que además trae `nginx:stable-alpine`, stdin vacío, datos que no son una imagen y la falta de `config/<sha>`;
+      - dos despliegues simultáneos: el segundo espera y empieza cuando termina el primero.
 
-- [ ] **T11 [INFRA]** Agregar a `deploy/deploy.sh`:
+- [x] **T11 [INFRA]** Agregar a `deploy/deploy.sh`:
   - limpieza de imágenes `pos-app` y de carpetas `config/<sha>/` al terminar `deploy`, conservando las 3 más nuevas, y `docker image prune -f`;
   - `rollback <sha> [--downgrade <rev>]`, que también vuelve a aplicar `config/<sha>/` de esa versión;
   - `rename <sha>` (RF-26): `down` del proyecto viejo sin `-v`, copia de `db_data`, `avatars`, `letsencrypt` y `certbot_webroot` a volúmenes `<nuevo>_*` con `mariadb:10.11` como imagen auxiliar, comparación de cantidad de archivos y tamaño, `.env.instance` nuevo y los pasos de `deploy <sha>` con la imagen ya cargada; si algo falla, borra los volúmenes nuevos, restaura `.env.instance` y levanta el nombre viejo. Los volúmenes viejos no se borran;
@@ -191,14 +203,33 @@ Estas dudas bloquean algunas tareas:
   - `--help`, con la advertencia de que el downgrade puede perder datos.
   - RF: RF-15, RF-22, RF-24, RF-26
   - Hecho cuando: localmente, después de 4 despliegues con tags distintos quedan 3 imágenes `pos-app` y 3 carpetas `config/`. `rollback <tag-anterior>` deja la app sana con ese tag, y `status` muestra el tag activo y las imágenes disponibles. Con una imagen construida con otro `COMPANY_NAME`, `deploy` sale con código 1 sin parar la app, y `rename <sha>` deja todo con el nombre nuevo, con los datos de la base y los avatares intactos y los volúmenes viejos listados en `status`.
+  - Nota (2026-12-17): las 3 versiones que se conservan son las 3 últimas cuya configuración llegó (`config/<sha>`), más la activa. No se ordena por fecha de construcción de la imagen, porque un build que solo cambia etiquetas, o un build reproducible, la repite.
+    - `deploy`, `rollback` y `rename` comparten los pasos desde la imagen cargada (`activate_version`). Si la migración falla, `rollback` también vuelve a la versión que estaba.
+    - Con terminal, `rollback --downgrade` y `rename` piden escribir `si`; sin terminal siguen, y la advertencia está en `--help`.
+    - `rename` no pisa volúmenes `<nuevo>_*` que ya existan, y crea los nuevos con las etiquetas de compose.
+    - Probado localmente:
+      - 4 despliegues dejan 3 imágenes y 3 carpetas `config/`;
+      - `rollback v3` queda sano con `v3`;
+      - con `v5`, que agrega una columna, `rollback v4` sin `--downgrade` falla y vuelve a `v5`, y con `--downgrade 0008_user_avatar` baja la base y queda en `v4`;
+      - con otro `COMPANY_NAME`, `deploy` sale con código 1 sin reiniciar la app;
+      - `rename` copia los 4 volúmenes (cantidad de entradas y bytes iguales), conserva una tabla y un avatar de control, deja contenedores, volúmenes y logs con `kiosco-nuevo`, y `status` lista los volúmenes viejos;
+      - un `rename` cuya migración falla borra los volúmenes nuevos, restaura `.env.instance` y levanta el nombre anterior;
+      - se rechazan un `rename` hacia volúmenes existentes y otro con el mismo nombre, y responder `no` a la confirmación no toca nada.
 
-- [ ] **T12 [INFRA]** Crear `.github/workflows/ci.yml` con `on: [push, pull_request]` y dos jobs:
+- [x] **T12 [INFRA]** Crear `.github/workflows/ci.yml` con `on: [push, pull_request]` y dos jobs:
   - **`backend`:** servicio `mariadb:10.11`, Python 3.12, Poetry 1.8.5, `poetry install`, `alembic upgrade head` y `pytest` con `POS_TEST_DB_URL` y `DATABASE_URL`;
   - **`frontend`:** Node 20, `npm ci`, `npm run typecheck`, `npm test` y `npm run build`.
   - RF: RF-10
   - Hecho cuando: el YAML se parsea sin errores (`python3 -c "import yaml,sys; yaml.safe_load(open(sys.argv[1]))" .github/workflows/ci.yml`) y los jobs se llaman exactamente `backend` y `frontend`, los nombres que usa el ruleset de T21. La prueba real en GitHub es T20.
+  - Nota (2026-12-17): acciones oficiales en su versión mayor vigente: `checkout@v7`, `setup-python@v7`, `setup-node@v7` y `cache@v6`.
+    - `permissions: contents: read`.
+    - Sin `concurrency` a nivel de workflow, para no cancelar un despliegue (T13).
+    - El entorno virtual de Poetry va en `backend/.venv`, cacheado por `poetry.lock`.
+    - Simulado en contenedores limpios (copia sin `.env`, `.venv` ni `node_modules`):
+      - `backend`: `python:3.12-slim`, Poetry 1.8.5 y `mariadb:10.11` con las mismas credenciales; migraciones hasta `0008_user_avatar` y 40 tests en verde;
+      - `frontend`: `node:20-alpine`; typecheck, 3 tests y build en verde.
 
-- [ ] **T13 [INFRA]** Agregar a `ci.yml` el job `deploy`:
+- [x] **T13 [INFRA]** Agregar a `ci.yml` el job `deploy`:
   - `needs: [backend, frontend]` e `if: github.event_name == 'push' && github.ref == 'refs/heads/main'`;
   - `environment: production` con la URL del dominio;
   - `concurrency` sin cancelar;
@@ -210,8 +241,21 @@ Estas dudas bloquean algunas tareas:
     5. `curl -fsS` a `/` y a `/api/auth/device` del dominio.
   - RF: RF-13, RF-16, RF-17, RF-18, RF-19, RF-24, RF-26
   - Hecho cuando: el YAML se parsea sin errores, ningún secreto aparece escrito en el archivo (solo `${{ secrets.* }}`) y la clave SSH se escribe en un archivo temporal con permisos 600 sin imprimirse en el log.
+  - Nota (2026-12-17):
+    - `shell: bash` en los tres jobs: así GitHub usa `-eo pipefail`, y un `docker save` que falla no pasa por éxito aunque `ssh` termine bien.
+    - Variables y secretos llegan a los scripts por `env`, nunca con expresiones dentro de `run`.
+    - Un primer paso corta si falta `COMPANY_NAME`, `APP_DOMAIN`, `VPS_HOST`, `VPS_SSH_KEY` o `VPS_KNOWN_HOSTS`.
+    - La clave va a `$RUNNER_TEMP/ssh` (600) con `StrictHostKeyChecking yes` y `BatchMode`, y un paso `if: always()` la borra.
+    - `VPS_KNOWN_HOSTS` tiene que generarse con el mismo valor que `VPS_HOST` (`ssh-keyscan <VPS_HOST>`): la huella se busca por ese nombre.
+    - Con varios merges seguidos, la `concurrency` de GitHub deja solo el último en espera; como incluye a los anteriores, se despliega igual.
+    - Simulado contra un servidor SSH en un contenedor, con el `sudoers` y el drop-in de SSH del repo, la clave con `restrict` y un `deploy.sh` de prueba. Los pasos del YAML se corrieron con `bash -eo pipefail`:
+      - `config` y `deploy` llegan como root con el sha, el tar con los archivos esperados y la imagen con el tag `pos-app:<sha>`;
+      - la clave queda en 600, no aparece en el log y se borra al final;
+      - fallan, con el borrado de la clave igual: una huella distinta («Host key verification failed»), un `docker save` que falla y un `deploy.sh` que sale con error;
+      - la clave no puede usar sudo para otro comando, abrir una terminal, hacer túneles ni entrar como root.
+    - No se probaron la construcción de la imagen (ya probada en T2/T4a) ni el `curl` final, que necesitan GitHub y el dominio (T20 y T22).
 
-- [ ] **T14 [INFRA]** Escribir `deploy/README.md` (runbook), parte 1:
+- [x] **T14 [INFRA]** Escribir `deploy/README.md` (runbook), parte 1:
   1. VPS, dominio y DNS.
   2. `provision.sh`.
   3. `.env` y `backend.env` con secretos **nuevos** (`SECRET_KEY` generada, contraseñas nuevas, `PUBLIC_BASE_URL` https, `COOKIE_SECURE=true` y `DATABASE_URL` con el host `mariadb`), y `deploy.sh init "<COMPANY_NAME>"` con el mismo texto que la variable de GitHub.
@@ -223,8 +267,17 @@ Estas dudas bloquean algunas tareas:
   9. Cambio del PIN de `Administrador`.
   - RF: RF-8, RF-19 (y RNF Documentación)
   - Hecho cuando: los 9 pasos tienen sus comandos exactos y su verificación, no hay ningún secreto real y el alias `dc` está definido al principio.
+  - Nota (2026-12-17): cada comando dice dónde se corre ([tu máquina], [VPS] o [VPS, root]). El alias `dc` lleva `sudo`, porque `/srv/pos` es de root y `operador` no está en el grupo `docker`.
+    - Los secretos se generan con `openssl rand -hex`: en hexadecimal, `DB_PASSWORD` entra en `DATABASE_URL` sin escapar, y un Debian mínimo puede no traer `python3`.
+    - El paso 2 indica no cerrar la sesión de root hasta probar `operador`, cómo revertir el drop-in de SSH, y copiar `deploy/` a `operador` para volver a correr `provision.sh`.
+    - El paso 7 compara la huella de `ssh-keyscan` con la del VPS, exige el mismo valor en `VPS_HOST` y `VPS_KNOWN_HOSTS`, borra la clave privada local, y crea el ruleset después del primer push de la rama (GitHub solo ofrece como obligatorios los checks que ya vio).
+    - Probados localmente:
+      - las verificaciones de `.env` y `backend.env` dan 0 o vacío con la plantilla y 1 con valores reales;
+      - la línea `restrict` de `authorized_keys`;
+      - el resto de los comandos sale de los scripts ya probados (T7 a T13).
+    - Los textos de las pantallas de Google Cloud y de GitHub (entornos, rulesets) se verifican al hacer T19 a T21.
 
-- [ ] **T15 [INFRA]** Escribir `deploy/README.md`, parte 2:
+- [x] **T15 [INFRA]** Escribir `deploy/README.md`, parte 2:
   - vuelta atrás, con y sin migración, y la advertencia de pérdida de datos;
   - qué hacer si un contenedor no vuelve solo;
   - qué hacer si falla un despliegue en horario de atención;
@@ -234,24 +287,111 @@ Estas dudas bloquean algunas tareas:
   - cambio de nombre del cliente: editar `COMPANY_NAME`, desplegar, correr `deploy.sh rename <sha>`, volver a correr el job y borrar los volúmenes viejos después de verificar.
   - RF: RF-3, RF-15, RF-21, RF-22, RF-24, RF-26
   - Hecho cuando: cada procedimiento tiene sus comandos y su verificación, y la vuelta atrás remite a `deploy.sh rollback` de T11.
+  - Nota (2026-12-17): se sumaron dos secciones:
+    - «Migración fallida a mitad de camino» (caso límite de la spec): MariaDB no deshace el DDL; se corrige hacia adelante o a mano antes de `rollback`;
+    - una tabla de «qué paso del job falló → en qué estado quedó el sitio → qué hacer».
+    - La vuelta atrás con migración muestra cómo leer el head de cada imagen sin base (`docker run --entrypoint alembic pos-app:<sha> heads`, probado), y recuerda que el próximo merge vuelve a desplegar `main`.
+    - «Disco» advierte no usar `docker system prune --volumes` ni `docker volume prune`.
+    - Corrección: Let's Encrypt dejó de mandar mails de vencimiento en 2025, así que `CERTBOT_EMAIL` ya no es una alerta. Se corrigieron el runbook, `deploy/.env.example`, el mensaje de `init-cert.sh` y `plan.md`, y el runbook indica revisar el vencimiento una vez por mes.
 
-- [ ] **T16 [INFRA]** Documentación del repositorio:
+- [x] **T16 [INFRA]** Documentación del repositorio:
   - en `docs/README.md`, agregar `deploy/` al mapa y `[INFRA]` a los prompts por fase;
   - en `README.md` de la raíz, una línea que remita a `deploy/README.md` para producción.
   - RF: — (RNF Documentación)
   - Hecho cuando: los enlaces apuntan a archivos que existen y `git diff` solo muestra esos cambios.
+  - Nota (2026-12-17): además se actualizó la fila de la spec 001 en «Specs» de `docs/README.md` (decía «0 de 27 hechas»), como pide `AGENTS.md` cuando cambia el estado de una spec. Las rutas nuevas existen. `git diff` de los dos README muestra solo estos cambios.
 
-- [ ] **T16a [FE]** Quitar el nombre fijo «Trade Manager POS» del frontend y usar `appConfig.companyName` (`frontend/src/app/config.ts`, que sale de `VITE_COMPANY_NAME` y, en la imagen, de `COMPANY_NAME`):
+- [x] **T16a [FE]** Quitar el nombre fijo «Trade Manager POS» del frontend y usar `appConfig.companyName` (`frontend/src/app/config.ts`, que sale de `VITE_COMPANY_NAME` y, en la imagen, de `COMPANY_NAME`):
   - `src/features/auth/components/DeviceLoginView.tsx` y `src/features/auth/components/LoginView.tsx`: el título de la marca muestra `appConfig.companyName`;
   - `index.html`: un `<title>` genérico (`POS`) y, al arrancar (`src/main.tsx`), `document.title = appConfig.companyName`.
   - RF: RF-26
   - Hecho cuando: `npm run typecheck`, `npm test` y `npm run build` en verde; `grep -rn "Trade Manager" frontend --exclude-dir=node_modules --exclude-dir=dist` no encuentra nada; con `VITE_COMPANY_NAME="Almacén Don José" npm run build`, el bundle contiene el nombre; y en la imagen construida con `COMPANY_NAME="Almacén Don José"`, el header, las dos pantallas de login y la pestaña del navegador muestran ese nombre.
+  - Nota (2026-12-17):
+    - Typecheck, 3 tests y build en verde, y no queda «Trade Manager» en el frontend.
+    - Con `VITE_COMPANY_NAME="Almacén Don José"` el bundle contiene el nombre. La imagen construida con `COMPANY_NAME` trae el mismo bundle (mismo hash) y `POS_COMPANY_NAME` con ese valor.
+    - Con la app de la imagen y Chrome headless, la pantalla de autorización del equipo y la pestaña (`<title>`) muestran «Almacén Don José» (captura revisada).
+    - La pantalla de PIN y el header necesitan un equipo autorizado con Google, así que su verificación visual queda para el recorrido de T23. El header ya usaba `appConfig.companyName`, y la pantalla de PIN tiene el mismo cambio que la de autorización.
+
+- [x] **T16b [BE]** Ruta base en el backend (RF-28), según «Ruta base» del plan:
+  - `security.py`: `AuthConfig.base_path`, que sale del path de `PUBLIC_BASE_URL` (sin barra final; `""` si no tiene path). Las cookies `pos_device` y `pos_session` y su borrado usan `path=<base_path>`, o `/` si está vacía;
+  - `app.py`: `SessionMiddleware(path=...)` con la misma ruta;
+  - `routers/auth.py`: las tres redirecciones del callback de Google van a `<base_path>/`;
+  - `schemas.py`: `user_avatar_url` antepone la ruta base. Las llamadas de `routers/auth.py` y `routers/admin.py` la pasan;
+  - `main.py`: `root_path=<base_path>` en `uvicorn.run`;
+  - `API-CONTRACT.md`: las rutas son relativas a la ruta base del despliegue, y `avatar_url` ya la incluye;
+  - test nuevo `tests/unit/infrastructure/test_base_path.py`.
+  - RF: RF-28
+  - Hecho cuando: `poetry run pytest` en verde, con `test_base_path.py` comprobando lo de la sección «Backend» del plan (base_path con y sin barra y vacía, `Path` de las cookies, redirecciones del callback con y sin error, `avatar_url` y la URL de `openapi.json` en `/api/docs`). Sin ruta base, el comportamiento es idéntico al actual (los tests existentes siguen en verde).
+  - Hecho el 2026-12-17:
+    - `poetry run pytest`: 62 tests en verde (40 previos y 22 de `test_base_path.py`);
+    - `AuthConfig.base_path` y `cookie_path` salen de `base_path_from_url(PUBLIC_BASE_URL)`;
+    - `user_avatar_url(user, base_path)` exige la ruta base, que pasan los 10 endpoints que devuelven usuarios (`config.base_path`);
+    - la cookie del estado de OAuth también usa `cookie_path`;
+    - `main.py` pasa `root_path` a uvicorn. El test arma la app con `TestClient(root_path=…)` y comprueba que las rutas sin prefijo, como las deja nginx, siguen respondiendo;
+    - `API-CONTRACT.md` (§1, §2) y `backend/.env.example` documentan la ruta base.
+
+- [x] **T16c [FE]** Rutas relativas en el frontend (RF-29):
+  - `vite.config.ts`: `base: './'`;
+  - `shared/lib/httpClient.ts`: `BASE_URL = 'api'`;
+  - `features/auth/services/authService.ts`: `GOOGLE_LOGIN_URL = 'api/auth/google/login'`;
+  - `CategoryImportModal.tsx` y `FormatGuide.tsx`: `./plantilla-*.xlsx`;
+  - actualizar los comentarios que hablan de `/api`.
+  - RF: RF-4, RF-29
+  - Hecho cuando:
+    - `npm run typecheck`, `npm test` y `npm run build` en verde;
+    - `dist/index.html` referencia `./assets/…`;
+    - `grep -rnE "['\"\`]/(api|plantilla)" frontend/src` solo encuentra comentarios;
+    - con `npm run dev` y el backend local, la app sigue funcionando en la raíz (login con PIN y una consulta de productos).
+  - Hecho el 2026-12-17:
+    - `npm run typecheck`, `npm test` (3 tests) y `npm run build` en verde; `dist/index.html` referencia `./assets/…` y el bundle no tiene ninguna ruta `/api` fija;
+    - el `grep` solo encuentra comentarios que citan rutas del contrato, que son relativas a la ruta base (`API-CONTRACT.md` §1);
+    - con `npm run dev` y el backend local, a través del proxy de Vite: `/api/auth/device` 200, `/api/auth/users` 401 sin equipo, las dos plantillas 200, `/api/auth/google/login` 302 a Google y `/api/docs` sigue pidiendo `/openapi.json`;
+    - Chrome headless en `http://localhost:5173/` muestra la pantalla «Ingresar con Google», que solo aparece si `api/auth/device` respondió (un error de red lleva al login con «Reintentar»);
+    - no se probó el login con PIN: el equipo de desarrollo no estaba autorizado y autorizarlo requiere Google. Ese recorrido queda para T23 (y se puede repetir en desarrollo desde el navegador).
+
+- [x] **T16d [INFRA]** Ruta base en el servidor (RF-27):
+  - `deploy/.env.example`: `APP_BASE_PATH=/mi-comercio`, con su formato;
+  - `deploy/compose.yml`: `APP_BASE_PATH` obligatoria para nginx, y `PUBLIC_BASE_URL: https://${APP_DOMAIN}${APP_BASE_PATH}` en el `environment` de `app`;
+  - `deploy/backend.env.example`: sin `PUBLIC_BASE_URL`, con una nota de que la arma compose;
+  - `deploy/nginx/templates/10-https.conf.template.disabled`: redirecciones de `/` y de la ruta base sin barra, `location ^~ ${APP_BASE_PATH}/` con `rewrite` y `X-Forwarded-Prefix`, y 404 para el resto;
+  - `deploy/deploy.sh config`: valida `APP_BASE_PATH` (`^/[a-z0-9][a-z0-9-]*$`), corta si `backend.env` define `PUBLIC_BASE_URL` y pasa `APP_BASE_PATH` al `nginx -t`.
+  - RF: RF-27
+  - Hecho cuando: en una copia de `/srv/pos` en el scratchpad, con un certificado autofirmado en el volumen `letsencrypt` y una imagen construida con T16b y T16c, `deploy.sh config` y `deploy`:
+    - `https://localhost/` y `https://localhost/mi-comercio` redirigen a `/mi-comercio/`;
+    - `/mi-comercio/` sirve la SPA y sus `./assets`;
+    - `/mi-comercio/api/auth/device` responde 200;
+    - `/mi-comercio/api/docs` carga `/mi-comercio/openapi.json`;
+    - `/otra-cosa` responde 404;
+    - `deploy.sh config` rechaza una `APP_BASE_PATH` inválida y un `backend.env` con `PUBLIC_BASE_URL`.
+  - Hecho el 2026-12-17, con la imagen `pos-app:v1` (T16b y T16c) desplegada con `deploy.sh config` y `deploy` en `srv-pos` del scratchpad (29 s):
+    - `/` y `/mi-comercio` → 301 a `/mi-comercio/` (conserva `?x=1`); `/mi-comercio/` 200 y sus dos `./assets` 200; `/mi-comercio/api/auth/device` 200; `/mi-comercio/api/auth/users` 401; `/mi-comercio/api/docs` pide `'/mi-comercio/openapi.json'`, que responde 200; `/otra-cosa`, `/api/auth/device`, `/%6Di-comercio/…` y `/mi-comercio-x/` → 404; HSTS también en los 404;
+    - nginx usa un `map` sobre `$request_uri` en lugar de `rewrite` (ver plan). Con un servidor de eco detrás de la misma plantilla, la app recibe exactamente la URI sin el prefijo: parámetros, `caf%C3%A9%20con%20leche` y `%2F` intactos. Los segmentos `..` se pasan sin normalizar, igual que el `proxy_pass` anterior;
+    - en la app, `PUBLIC_BASE_URL=https://pos.ejemplo.com.ar/mi-comercio` (armada por compose); `/mi-comercio/api/auth/google/login` deja `pos_oauth` con `path=/mi-comercio` y manda a Google el `redirect_uri` `https://pos.ejemplo.com.ar/mi-comercio/api/auth/google/callback`;
+    - `deploy.sh config` rechaza `APP_BASE_PATH` vacía, ausente, sin `/`, con barra final, con mayúsculas, espacios, `;`, `.`, `/`, `/-x` y `/mi/comercio`, y un `backend.env` con `PUBLIC_BASE_URL`. `deploy` con una ruta inválida corta antes de tocar la app;
+    - cambiar `APP_BASE_PATH` a `/otra-ruta` en `.env` y desplegar la misma versión mueve el sitio (`/` → `/otra-ruta/`, `/mi-comercio/` → 404) sin tocar código: compose recrea nginx y la app porque cambió su entorno (RF-27). Se volvió a `/mi-comercio` y después se bajó todo con `down -v`.
+
+- [x] **T16e [INFRA]** CI y documentación de la ruta base (RF-27):
+  - `ci.yml`: `environment.url` con barra final, y «Probar el sitio» con `curl -fsSL` a la raíz, tomando la URL final para probar `api/auth/device`;
+  - runbook:
+    - convención `<ruta base>`;
+    - paso 3: `APP_BASE_PATH`, y `PUBLIC_BASE_URL` fuera de `backend.env`;
+    - paso 4: URI de Google con la ruta base;
+    - pasos 5, 8 y 9 y «Operación»: URLs con `/mi-comercio/`;
+  - `README.md` de la raíz: la URL de producción con la ruta base.
+  - RF: RF-16, RF-27
+  - Hecho cuando: el YAML se parsea; la simulación de «Probar el sitio» contra la copia local de T16d sigue la redirección y prueba `api/auth/device` bajo la ruta base; y `grep -n "PUBLIC_BASE_URL" deploy/README.md deploy/backend.env.example` solo encuentra la explicación de que la arma compose.
+  - Hecho el 2026-12-17:
+    - `ci.yml`: `environment.url` con barra final; «Probar el sitio» sigue la redirección de la raíz (solo https), exige que termine en una ruta base con barra final y prueba `<URL final>api/auth/device`. La ruta base no se repite en GitHub;
+    - el script del paso, extraído del YAML, contra la copia local de T16d (con un envoltorio de `curl` para el dominio de prueba y el certificado autofirmado): sitio sano → `/mi-comercio/` y `api/auth/device` 200, exit 0; app parada → 502, exit 22; una URL final sin ruta base, sin barra final o de otro host → exit 1 con `::error::`;
+    - runbook: convención `<ruta base>`; paso 1 sin DNS (nombre de host del VPS, cupo compartido de Let's Encrypt y cómo pasar a un dominio propio); paso 3 con `APP_BASE_PATH` y sin `PUBLIC_BASE_URL`, con verificaciones probadas en la copia local (`grep` de `APP_BASE_PATH`, `PUBLIC_BASE_URL` ausente y `dc config | grep PUBLIC_BASE_URL`); paso 4 con el callback `https://vps-6785810-x.dattaweb.com/mi-comercio/api/auth/google/callback`; pasos 5, 8 y 9 y «Operación» con URLs bajo la ruta base; sección nueva «Cambiar la ruta base»;
+    - `README.md` de la raíz con la URL `https://<dominio>/mi-comercio/`; el índice del runbook en el plan suma «Cambio de la ruta base»;
+    - YAML parseado; `PUBLIC_BASE_URL` en `deploy/README.md` y `deploy/backend.env.example` solo aparece para explicar que la arma compose y para verificarlo.
 
 ## Fase B — Configuración (usuario)
 
-- [ ] **T17 [INFRA]** Contratar el VPS (Debian o Ubuntu) y el dominio en DonWeb. Crear el registro A del dominio apuntando a la IP del VPS y cargar la clave SSH del operador.
+- [ ] **T17 [INFRA]** Verificar el VPS de DonWeb (Debian o Ubuntu) y su nombre de host `vps-6785810-x.dattaweb.com`, que hace de dominio: no hace falta registrar un dominio ni crear registros DNS. Cargar la clave SSH del operador.
   - RF: RF-1 (requisito previo)
-  - Hecho cuando: `dig +short <dominio>` devuelve la IP del VPS y `ssh root@<dominio>` (o el usuario inicial que da DonWeb) entra con la clave del operador. El usuario `operador` lo crea `provision.sh` en T18, con las claves de root.
+  - Hecho cuando: `dig +short vps-6785810-x.dattaweb.com` devuelve la IP del VPS y `ssh root@<dominio>` (o el usuario inicial que da DonWeb) entra con la clave del operador. El usuario `operador` lo crea `provision.sh` en T18, con las claves de root.
 
 - [ ] **T18 [INFRA]** Copiar `deploy/` al VPS y correr `provision.sh` como root.
   - RF: RF-6, RF-7, RF-9, RF-20
@@ -271,9 +411,9 @@ Estas dudas bloquean algunas tareas:
   - Hecho cuando:
     - `stat` muestra los dos archivos en 600;
     - la `SECRET_KEY` es distinta de la de desarrollo;
-    - `PUBLIC_BASE_URL` empieza con `https://`;
-    - `curl -I https://<dominio>` muestra un certificado válido de Let's Encrypt (502 es esperable: la app todavía no está desplegada);
-    - el callback aparece en la consola de Google.
+    - `.env` tiene `APP_BASE_PATH=/mi-comercio`, y `backend.env` no define `PUBLIC_BASE_URL` (la arma compose);
+    - `curl -I https://<dominio>/` redirige a `/mi-comercio/` con un certificado válido de Let's Encrypt (en `/mi-comercio/`, 502 es esperable: la app todavía no está desplegada);
+    - el callback `https://<dominio>/mi-comercio/api/auth/google/callback` aparece en la consola de Google.
 
 - [ ] **T20 [INFRA]** En GitHub:
   - generar la clave de despliegue y cargar la pública en `~deploy/.ssh/authorized_keys` del VPS con `restrict`, siguiendo el paso 6 del runbook;
@@ -295,22 +435,23 @@ Estas dudas bloquean algunas tareas:
 ## Fase C — Primer despliegue y verificación
 
 - [ ] **T22 [INFRA]** Mergear el PR de T20. Es el primer despliegue automático.
-  - RF: RF-1, RF-2, RF-13, RF-14, RF-16, RF-18
+  - RF: RF-1, RF-2, RF-13, RF-14, RF-16, RF-18, RF-27
   - Hecho cuando:
     - el job `deploy` queda en verde sin intervención;
     - «Deployments» muestra el commit en `production`;
-    - `curl -I https://<dominio>` devuelve 200;
+    - `curl -I https://<dominio>/mi-comercio/` devuelve 200, y `https://<dominio>/` devuelve 301 a `/mi-comercio/`;
     - `curl -I http://<dominio>` devuelve 301 a https;
     - `dc run --rm migrate alembic current` muestra el head;
     - el VPS no tiene Node ni código fuente: solo imágenes.
 
 - [ ] **T23 [FE]** Desde una caja: cambiar el PIN de `Administrador` y hacer el recorrido manual (autorizar el equipo con Google, entrar con PIN, vender, revisar la hora de la venta, cerrar caja y recargar la página).
-  - RF: RF-4, RF-5, RF-8, RF-9
+  - RF: RF-4, RF-5, RF-8, RF-9, RF-28, RF-29
   - Hecho cuando:
-    - el recorrido se completa en el dominio, y la SPA y `/api` se sirven desde el mismo origen;
+    - el recorrido se completa en `https://<dominio>/mi-comercio/`, y la SPA y la API (`/mi-comercio/api`) se sirven desde el mismo origen;
+    - el login con Google vuelve a `/mi-comercio/`, y la foto de un usuario se ve;
     - el PIN `1234` es rechazado;
     - la venta muestra la hora de Argentina;
-    - las cookies `pos_device` y `pos_session` tienen `Secure` y `HttpOnly`.
+    - las cookies `pos_device` y `pos_session` tienen `Secure`, `HttpOnly` y `Path=/mi-comercio`.
 
 - [ ] **T24 [INFRA]** Probar la CI con un PR que rompe un test a propósito.
   - RF: RF-10, RF-11
@@ -342,7 +483,7 @@ Estas dudas bloquean algunas tareas:
   - revisión de los criterios de finalización de la spec;
   - actualizar el estado en `docs/README.md`.
   - RF: todos
-  - Hecho cuando: los 26 RF tienen resultado «cumple» y la fila de la spec en `docs/README.md` dice «Implementada».
+  - Hecho cuando: los 29 RF tienen resultado «cumple» y la fila de la spec en `docs/README.md` dice «Implementada».
 
 ## Comprobación de cobertura
 
@@ -351,7 +492,7 @@ Estas dudas bloquean algunas tareas:
 | RF-1 | T5, T6, T17, T19, T22 |
 | RF-2 | T5, T22 |
 | RF-3 | T6, T8, T15, T26 |
-| RF-4 | T23 |
+| RF-4 | T16c, T23 |
 | RF-5 | T1, T19, T23 |
 | RF-6 | T3, T4, T8, T18, T26 |
 | RF-7 | T8, T18, T26 |
@@ -363,7 +504,7 @@ Estas dudas bloquean algunas tareas:
 | RF-13 | T13, T22 |
 | RF-14 | T4, T10, T22 |
 | RF-15 | T10, T11, T15, T25 |
-| RF-16 | T10, T13, T22 |
+| RF-16 | T10, T13, T16e, T22 |
 | RF-17 | T10, T13, T25 |
 | RF-18 | T2, T13, T22 |
 | RF-19 | T8, T13, T14, T20 |
@@ -374,5 +515,8 @@ Estas dudas bloquean algunas tareas:
 | RF-24 | T9, T10, T11, T13, T15, T25 |
 | RF-25 | T2a, T2b, T4a |
 | RF-26 | T4a, T6, T9, T10, T11, T13, T15, T16a, T19, T20, T25 |
+| RF-27 | T16d, T16e, T19, T22 |
+| RF-28 | T16b, T23 |
+| RF-29 | T16c, T23 |
 
-Los 26 RF de la spec (RF-1 a RF-26) aparecen en al menos una tarea, además de T27.
+Los 29 RF de la spec (RF-1 a RF-29) aparecen en al menos una tarea, además de T27.
