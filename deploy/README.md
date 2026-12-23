@@ -4,6 +4,8 @@ Cómo poner en marcha y operar el POS en un VPS (spec 001: `docs/specs/001-despl
 
 Una vez configurado, el despliegue es automático. Cada merge a `main` con la CI en verde construye la imagen en GitHub y la manda al VPS por SSH. Allí `deploy.sh` migra la base y pone en marcha la versión nueva. Este documento cubre lo que se hace a mano.
 
+El servidor (Docker, firewall, SSH), el proxy nginx y los certificados HTTPS son del repositorio `vps-web-server-dw`, clonado en el VPS en `/srv/vps-web-server-dw`. Su README cubre esa parte.
+
 ## Antes de empezar
 
 ### Convenciones
@@ -45,19 +47,17 @@ Si aparece `flag needs an argument: --env-file` o `Permission denied`, el alias 
 
 ```text
 /srv/mi-comercio/         dueño root, permisos 750
-  compose.yml             servicios: mariadb, migrate, app, nginx y certbot (llega con cada despliegue)
-  nginx/templates/        plantillas de nginx (llegan con cada despliegue)
+  compose.yml             servicios: mariadb, migrate y app (llega con cada despliegue)
   mariadb/50-pos.cnf      ajustes de memoria de MariaDB (llega con cada despliegue)
-  .env                    secretos de MariaDB, dominio, ruta base y email (600, lo completa el operador)
+  .env                    secretos de MariaDB, dominio y ruta base (600, lo completa el operador)
   backend.env             secretos de la app (600, lo completa el operador)
   .env.instance           APP_INSTANCE: prefijo de contenedores y volúmenes (lo escribe deploy.sh)
   .env.image              APP_IMAGE_TAG: la versión activa (lo escribe deploy.sh)
   config/<sha>/           configuración de las últimas versiones, para volver atrás
-  bin/deploy.sh           despliegue (lo instala provision.sh; NO llega desde GitHub)
-  bin/init-cert.sh        primer certificado
+  bin/deploy.sh           despliegue (lo instala instalar.sh; NO llega desde GitHub)
 ```
 
-Los datos viven en volúmenes de Docker: `<APP_INSTANCE>_db_data` (base), `<APP_INSTANCE>_avatars`, `<APP_INSTANCE>_letsencrypt` (certificados) y `<APP_INSTANCE>_certbot_webroot`.
+Los datos viven en volúmenes de Docker: `<APP_INSTANCE>_db_data` (base) y `<APP_INSTANCE>_avatars`.
 
 ## Puesta en marcha
 
@@ -79,9 +79,9 @@ dig +short <dominio>          # devuelve <IP>
 ssh -p <puerto SSH> root@<dominio> true && echo ok   # pide la contraseña de root y entra
 ```
 
-### 2. Preparar el servidor: `provision.sh`
+### 2. Preparar el servidor e instalar el POS
 
-`provision.sh` instala Docker y `sudo`, fija la zona horaria, crea el swap y el usuario `deploy` (el de GitHub), arma `/srv/mi-comercio` y activa el firewall y el temporizador de renovación de certificados. Por ahora **no toca SSH**: root sigue entrando con contraseña (DT-1).
+Primero se prepara el servidor con el repositorio `vps-web-server-dw`; después, `instalar.sh` crea el usuario `deploy` (el de GitHub), `/srv/mi-comercio`, `deploy.sh` y su permiso de sudo.
 
 Primero, cambiar la contraseña de root que entregó DonWeb: probablemente llegó por mail o figura en el panel. La nueva tiene que ser larga y aleatoria (por ejemplo, 24 caracteres generados por un gestor de contraseñas), porque los ataques automáticos prueban contraseñas de root todo el tiempo. Guardarla en el gestor de contraseñas.
 
@@ -90,16 +90,16 @@ Primero, cambiar la contraseña de root que entregó DonWeb: probablemente lleg�
 passwd
 ```
 
-Después, subir la carpeta `deploy/` del repositorio a `/root/deploy` y correr el script:
+Después, seguir «Servidor nuevo» del README de `vps-web-server-dw`, que también emite el certificado. Por último, subir la carpeta `deploy/` de este repositorio y correr `instalar.sh`:
 
 ```bash
 # [tu máquina], desde la raíz del repositorio (main actualizado)
 ssh -p <puerto SSH> root@<dominio> 'rm -rf /root/deploy'      # por si quedó de un intento anterior
 scp -P <puerto SSH> -r deploy root@<dominio>:/root/deploy
-ssh -p <puerto SSH> root@<dominio> 'bash /root/deploy/provision.sh'
+ssh -p <puerto SSH> root@<dominio> 'bash /root/deploy/instalar.sh'
 ```
 
-Termina con `provision: listo.`. Antes muestra `firewall activo: entrada solo a SSH (...)`: **el puerto SSH tiene que estar en esa lista** (en DonWeb, `22, 5189`). `provision.sh` lo detecta solo; si faltara, volver a correrlo con `--puerto-ssh <puerto SSH>`. No cerrar la sesión hasta comprobar desde otra terminal que `ssh -p <puerto SSH>` entra. La carpeta queda en `/root/deploy`: con ella se vuelve a correr `provision.sh` cuando cambia algo que no llega con los despliegues (ver la parte 2).
+Termina con `instalar: listo.`. La carpeta queda en `/root/deploy`.
 
 **Verificación:**
 
@@ -113,7 +113,7 @@ systemctl is-enabled docker                  # enabled
 timedatectl | grep "Time zone"               # America/Argentina/Buenos_Aires
 swapon --show                                # /swapfile de 1G
 sudo nft list table inet app_filter          # policy drop; entrada a los puertos SSH (22 y 5189 en DonWeb), 80 y 443
-systemctl list-timers app-certbot-renew.timer
+systemctl list-timers vps-web-server-dw-certbot-renew.timer
 passwd -S deploy                             # «deploy L …»: sin contraseña, entra solo con su clave
 sudo -l -U deploy | tail -1                  # (root) NOPASSWD: /srv/mi-comercio/bin/deploy.sh
 # [tu máquina]
@@ -124,7 +124,7 @@ El alias `dc` se define en el paso 3, después de `deploy.sh init`.
 
 ### 3. Secretos y nombre del comercio
 
-`provision.sh` dejó `/srv/mi-comercio/.env` y `/srv/mi-comercio/backend.env` creados desde las plantillas, con permisos 600. Todos los valores son **nuevos**: nunca reutilizar los de desarrollo (RF-8). Las contraseñas van en hexadecimal, porque `DB_PASSWORD` también va dentro de una URL.
+`instalar.sh` dejó `/srv/mi-comercio/.env` y `/srv/mi-comercio/backend.env` creados desde las plantillas, con permisos 600. Todos los valores son **nuevos**: nunca reutilizar los de desarrollo (RF-8). Las contraseñas van en hexadecimal, porque `DB_PASSWORD` también va dentro de una URL.
 
 Generar los valores. No guardarlos en ningún otro lado: quedan en el VPS.
 
@@ -149,7 +149,6 @@ sudo nano /srv/mi-comercio/.env
 | `DB_PASSWORD` | la segunda contraseña generada |
 | `APP_DOMAIN` | `<dominio>` |
 | `APP_BASE_PATH` | dejar `/mi-comercio`: es la `<ruta base>` |
-| `CERTBOT_EMAIL` | email de la cuenta de Let's Encrypt (lo pide para registrarla) |
 
 Completar `backend.env`. Dejar `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` para el paso 4.
 
@@ -244,17 +243,9 @@ Las cajas se autorizan con una cuenta de Google de `GOOGLE_ALLOWED_EMAILS`.
 
 `GOOGLE_ALLOWED_EMAILS` no interviene en este error: la app lo revisa recién cuando Google la devuelve al callback.
 
-### 5. Certificado HTTPS: `init-cert.sh`
+### 5. Certificado HTTPS
 
-Necesita que `<dominio>` resuelva a la IP del VPS (paso 1). Primero se prueba contra el servidor de pruebas de Let's Encrypt, que no guarda nada. El servidor real limita los intentos fallidos.
-
-```bash
-# [VPS]
-sudo /srv/mi-comercio/bin/init-cert.sh --staging   # prueba: tiene que terminar sin errores
-sudo /srv/mi-comercio/bin/init-cert.sh             # certificado real; activa HTTPS en nginx
-```
-
-Qué hace por dentro y cómo se renueva: [`docs/CERTIFICADO-HTTPS.md`](../docs/CERTIFICADO-HTTPS.md). `init-cert.sh` levanta nginx si hace falta. Se puede volver a correr: si el certificado ya existe, no hace nada.
+Lo emite y lo renueva el proxy (README de `vps-web-server-dw`, «Dominios y certificados»). Acá solo se comprueba.
 
 **Verificación:**
 
@@ -265,8 +256,6 @@ curl -sI https://<dominio>/ | grep -i location   # 301 a https://<dominio><ruta 
 curl -sI https://<dominio><ruta base>/ | head -1 # 502 Bad Gateway: esperado, la app todavía no está
 echo | openssl s_client -connect <dominio>:443 -servername <dominio> 2>/dev/null \
   | openssl x509 -noout -issuer -enddate   # emisor Let's Encrypt, vence en unos 90 días
-# [VPS]
-dc run --rm certbot renew --dry-run        # la renovación funciona
 ```
 
 ### 6. Clave de despliegue
@@ -328,6 +317,7 @@ ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 | Variable | Valor |
 |---|---|
 | `APP_DOMAIN` | `<dominio>` |
+| `APP_BASE_PATH` | `<ruta base>`, la misma que en `/srv/mi-comercio/.env` |
 | `COMPANY_NAME` | `<COMPANY_NAME>`, el mismo texto que en `deploy.sh init` |
 | `VPS_SSH_PORT` | `<puerto SSH>` (`5189` en DonWeb). Si queda vacía, la CI usa el 22 |
 
@@ -377,7 +367,7 @@ Abrir un PR de la rama del paso 7 hacia `main`, esperar los dos checks en verde 
   curl -sI https://<dominio>/ | grep -i location     # https://<dominio><ruta base>/
   curl -sI http://<dominio> | head -3                # 301 a https
   # [VPS]
-  sudo /srv/mi-comercio/bin/deploy.sh status          # versión activa = sha del merge; app, mariadb y nginx «Up»
+  sudo /srv/mi-comercio/bin/deploy.sh status          # versión activa = sha del merge; app y mariadb «Up»
   dc run --rm migrate alembic current         # muestra la última revisión (head)
   ```
 
@@ -453,11 +443,11 @@ El job `deploy` queda en rojo. El paso que falló indica en qué estado quedó e
 
 | Paso que falló | Estado del sitio | Qué hacer |
 |---|---|---|
-| «Verificar la configuración del entorno», «Construir la imagen», «Configurar SSH» o «Enviar la configuración» | Intacto: no se tocó nada | Corregir la causa (variable de GitHub, Dockerfile, SSH, plantilla) y volver a correr el job |
+| «Verificar la configuración del entorno», «Construir la imagen», «Configurar SSH» o «Enviar la configuración» | Intacto: no se tocó nada | Corregir la causa (variable de GitHub, Dockerfile, SSH, `compose.yml`) y volver a correr el job |
 | «Desplegar», con «el nombre del comercio cambió» | Intacto | Ver «Cambio de nombre del comercio» |
 | «Desplegar», con «la migración ... falló» | `deploy.sh` volvió solo a la versión anterior | Ver el log de la migración, corregir con un commit nuevo y mergear. Ver «Migración fallida a mitad de camino» |
 | «Desplegar», con «la app ... no respondió» | Versión nueva instalada pero sin responder: **sitio caído** | Volver atrás ya mismo con `deploy.sh rollback <sha anterior>` y después investigar |
-| «Probar el sitio» | La app responde por dentro, pero no desde Internet | Revisar nginx, el certificado y el DNS (ver abajo) |
+| «Probar el sitio» | La app responde por dentro, pero no desde Internet | Revisar el proxy, el certificado y el DNS (ver abajo) |
 
 Si «Enviar la configuración» falla con un error de SSH:
 
@@ -473,7 +463,7 @@ Para ver el motivo en el VPS:
 # [VPS]
 sudo /srv/mi-comercio/bin/deploy.sh status
 dc logs --tail 100 app
-dc logs --tail 50 nginx
+sudo docker logs --tail 50 vps-web-server-dw-nginx-1      # el proxy, de vps-web-server-dw
 ```
 
 **Ventas en curso.** Un despliegue corta la app por menos de un minuto: el cajero ve un error al cobrar. Antes de repetir una venta que dio error, revisarla en el historial de ventas: si ya figura, no repetirla.
@@ -507,7 +497,7 @@ Los contenedores tienen `restart: unless-stopped`: vuelven solos si se caen o si
 ```bash
 # [VPS]
 dc ps -a                                     # estado de cada servicio
-dc logs --tail 100 <servicio>                # app, mariadb o nginx
+dc logs --tail 100 <servicio>                # app o mariadb
 sudo docker inspect -f '{{.RestartCount}} reinicios, estado {{.State.Status}}' <APP_INSTANCE>-<servicio>-1
 ```
 
@@ -530,33 +520,7 @@ Si nada de eso funciona, un reinicio completo del VPS levanta todo en orden (`su
 
 ### Certificados
 
-El temporizador `app-certbot-renew.timer` intenta renovar dos veces por día. Certbot solo renueva cuando le queda menos de un tercio de la vigencia (unos 30 días en un certificado de 90), y después recarga nginx (RF-3). Cómo funciona todo esto, con bibliografía: [`docs/CERTIFICADO-HTTPS.md`](../docs/CERTIFICADO-HTTPS.md).
-
-> **Nadie avisa si la renovación falla.** Let's Encrypt dejó de mandar mails de vencimiento en 2025, y el sistema no tiene alertas. Revisar la fecha de vencimiento una vez por mes con los comandos de abajo: si faltan menos de 10 días, la renovación automática está fallando (con los certificados de 45 días que llegan en 2028, certbot renovará unos 15 días antes).
-
-```bash
-# [VPS]
-dc run --rm certbot certificates                          # dominio y fecha de vencimiento
-systemctl list-timers app-certbot-renew.timer             # próxima ejecución
-sudo journalctl -u app-certbot-renew.service --since "-7 days"   # resultado de las últimas
-```
-
-Renovar a mano, por ejemplo si faltan menos de 10 días:
-
-```bash
-# [VPS]
-dc run --rm certbot renew --dry-run          # prueba
-sudo systemctl start app-certbot-renew.service
-```
-
-**Verificación:**
-
-```bash
-# [tu máquina]
-echo | openssl s_client -connect <dominio>:443 -servername <dominio> 2>/dev/null | openssl x509 -noout -enddate
-```
-
-La fecha tiene que estar a más de 30 días. Si la renovación falla, revisar que el DNS siga apuntando al VPS y que el puerto 80 responda: `curl -sI http://<dominio>` tiene que devolver 301.
+Son del proxy: ver «Dominios y certificados» en el README de `vps-web-server-dw`.
 
 ### Disco, memoria e imágenes
 
@@ -591,16 +555,15 @@ Si la memoria se agota seguido (`free -h` con el swap casi lleno, o procesos mat
 
 ### Qué se actualiza solo y qué no
 
-| Llega con cada despliegue (merge a `main`) | Requiere volver a correr `provision.sh` |
+| Llega con cada despliegue (merge a `main`) | Requiere volver a correr `instalar.sh` |
 |---|---|
-| La app: backend y frontend, en la imagen | `deploy.sh` e `init-cert.sh` (corren como root: GitHub no puede reemplazarlos, RF-19) |
-| `deploy/compose.yml` | `deploy/docker/daemon.json` (rotación de logs de Docker) |
-| `deploy/nginx/templates/` | Temporizador de certificados (`deploy/systemd/app-certbot-renew.*`) |
-| `deploy/mariadb/50-pos.cnf` | Firewall (`deploy/nftables/`, `deploy/systemd/app-firewall.service`) |
-| | SSH (`deploy/ssh/`) y sudoers (`deploy/sudoers/`) |
-| | Zona horaria y swap |
+| La app: backend y frontend, en la imagen | `deploy.sh` (corre como root: GitHub no puede reemplazarlo, RF-19) |
+| `deploy/compose.yml` | sudoers (`deploy/sudoers/`) |
+| `deploy/mariadb/50-pos.cnf` | |
 
-`deploy.sh config` valida lo que llega antes de aplicarlo (RF-24). Una plantilla de nginx o un `compose.yml` con errores dejan el job en rojo, y el sitio sigue con la configuración anterior.
+El proxy, los certificados, el firewall, SSH, el swap y la zona horaria se cambian en `vps-web-server-dw`.
+
+`deploy.sh config` valida lo que llega antes de aplicarlo (RF-24). Un `compose.yml` con errores deja el job en rojo, y el sitio sigue con la configuración anterior.
 
 Para aplicar un cambio de la columna derecha, después de mergearlo:
 
@@ -608,33 +571,31 @@ Para aplicar un cambio de la columna derecha, después de mergearlo:
 # [tu máquina], desde la raíz del repositorio actualizado (git pull de main)
 ssh -p <puerto SSH> root@<dominio> 'rm -rf /root/deploy'
 scp -P <puerto SSH> -r deploy root@<dominio>:/root/deploy
-ssh -p <puerto SSH> root@<dominio> 'bash /root/deploy/provision.sh'
+ssh -p <puerto SSH> root@<dominio> 'bash /root/deploy/instalar.sh'
 ```
 
-`provision.sh` se puede volver a correr: solo cambia lo que difiere. Con `--ssh-endurecido` además deja SSH solo con clave y sin root (DT-1): antes de usarlo, cargar una clave en `/root/.ssh/authorized_keys`, y no cerrar la sesión hasta probar en otra terminal que `operador` entra y puede usar `sudo`.
+`instalar.sh` se puede volver a correr: solo cambia lo que difiere.
 
 **Verificación:**
 
 ```bash
 # [VPS]
 sudo cmp /root/deploy/deploy.sh /srv/mi-comercio/bin/deploy.sh && echo "deploy.sh al día"
-sudo nft list table inet app_filter      # si cambió el firewall
-systemctl list-timers app-certbot-renew.timer
 ```
 
 ### Cambiar la ruta base
 
-La ruta base sale solo de `APP_BASE_PATH` en `/srv/mi-comercio/.env` (RF-27). De ahí la toman nginx y la `PUBLIC_BASE_URL` del backend: no hace falta tocar código ni GitHub.
+La ruta base está en tres lugares que tienen que coincidir: `APP_BASE_PATH` en `/srv/mi-comercio/.env` (de ahí sale la `PUBLIC_BASE_URL` del backend), la variable `APP_BASE_PATH` de GitHub y `nginx/proyectos/mi-comercio/` en `vps-web-server-dw`. No hace falta tocar código.
 
 1. En Google Cloud, **agregar** al cliente OAuth el URI nuevo, `https://<dominio><ruta nueva>/api/auth/google/callback`, sin borrar todavía el actual.
-2. Editar la variable (empieza con `/`, sin barra final, solo minúsculas, números y guiones):
+2. Editar la variable, en el VPS y en GitHub (empieza con `/`, sin barra final, solo minúsculas, números y guiones):
 
    ```bash
    # [VPS]
    sudo nano /srv/mi-comercio/.env          # APP_BASE_PATH=<ruta nueva>
    ```
 
-3. En GitHub, **Actions**, volver a correr el último job `deploy` de `main` («Re-run jobs»). `deploy.sh` valida la ruta, y compose recrea nginx y la app con el valor nuevo. Corta la app por menos de un minuto.
+3. Cambiar la ruta en `vps-web-server-dw` (los archivos del proyecto y la redirección de la raíz) y aplicarla en el VPS. Enseguida, en GitHub, **Actions**, volver a correr el último job `deploy` de `main` («Re-run jobs»). `deploy.sh` valida la ruta, y compose recrea la app con el valor nuevo. El sitio queda cortado hasta que termina el despliegue.
 4. Cada caja tiene que volver a autorizarse con Google: las cookies del equipo y de la sesión valen solo para la ruta en la que se crearon.
 5. Después de verificar, borrar el URI viejo en Google Cloud.
 
@@ -654,7 +615,7 @@ El nombre sale de la variable `COMPANY_NAME` de GitHub (RF-26). De él sale el p
 
 1. En GitHub, editar la variable `COMPANY_NAME` del entorno `production`.
 2. Volver a correr el último job `deploy` (**Actions → Re-run jobs**), o mergear un cambio. El job queda en rojo a propósito, con «el nombre del comercio cambió de X a Y», y el sitio sigue igual. Anotar el sha del job.
-3. En el VPS, aplicar el cambio. `rename` para el sitio, copia los 4 volúmenes, compara la copia (cantidad de entradas y bytes) y despliega la versión con el nombre nuevo. Pide escribir `si`. Si algo falla, borra lo nuevo y vuelve a levantar el nombre anterior.
+3. En el VPS, aplicar el cambio. `rename` para el sitio, copia los 2 volúmenes, compara la copia (cantidad de entradas y bytes) y despliega la versión con el nombre nuevo. Pide escribir `si`. Si algo falla, borra lo nuevo y vuelve a levantar el nombre anterior.
 
    ```bash
    # [VPS]
@@ -679,7 +640,7 @@ Desde una caja, comprobar que el header muestra el nombre nuevo y que están las
 
    ```bash
    # [VPS]
-   sudo docker volume rm <nombre viejo>_db_data <nombre viejo>_avatars <nombre viejo>_letsencrypt <nombre viejo>_certbot_webroot
+   sudo docker volume rm <nombre viejo>_db_data <nombre viejo>_avatars
    ```
 
    Mientras no se borren, ocupan disco y permiten volver atrás: restaurar `APP_INSTANCE=<nombre viejo>` en `/srv/mi-comercio/.env.instance`, poner `COMPANY_NAME` como antes y desplegar. Así se vuelve a los datos del momento del cambio: **se pierde lo cargado después**.
