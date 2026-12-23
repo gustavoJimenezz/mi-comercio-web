@@ -1,4 +1,7 @@
-/** Llamadas HTTP de administración del catálogo: `/api/products`, `/api/variants`, `/api/categories` y `/api/import/categories`. */
+/**
+ * Llamadas HTTP de administración del catálogo: `/api/products`, `/api/variants` (incluido el ajuste
+ * de stock), `/api/categories` y `/api/import/categories`.
+ */
 
 import { httpClient } from '../../../shared/lib/httpClient'
 import type {
@@ -7,6 +10,7 @@ import type {
   Product,
   ProductCreateRequest,
   ProductUpdateRequest,
+  StockAdjustmentRequest,
   VariantAdmin,
   VariantCreateRequest,
   VariantUpdateRequest,
@@ -53,6 +57,12 @@ export const catalogAdminService = {
   /** Edita una variante, sin tocar el stock (admin). */
   updateVariant: (variantId: number, body: VariantUpdateRequest) =>
     httpClient.put<VariantAdmin>(`/variants/${variantId}`, body),
+
+  /** Fija el stock final de una variante con un movimiento `ADJUSTMENT`, sin nota (admin). */
+  adjustStock: (variantId: number, targetStock: string) => {
+    const body: StockAdjustmentRequest = { movement_type: 'ADJUSTMENT', target_stock: targetStock }
+    return httpClient.post<unknown>(`/variants/${variantId}/stock-movements`, body)
+  },
 
   /** Baja lógica de una variante (admin). */
   deleteVariant: (variantId: number) => httpClient.delete<void>(`/variants/${variantId}`),

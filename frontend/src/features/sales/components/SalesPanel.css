@@ -40,7 +40,7 @@
 .sales-search { flex-shrink: 0; }
 .sales-cart { flex: 1; min-height: 160px; display: flex; flex-direction: column; }
 .sales-cart .sales-table-scroll { flex: 1; }
-.sales-history { flex-shrink: 0; max-height: 32%; display: flex; flex-direction: column; }
+.sales-recent { flex-shrink: 0; max-height: 32%; display: flex; flex-direction: column; }
 
 /* ===== Buscador ===== */
 /* El desplegable se superpone al carrito: la tarjeta queda por encima. */

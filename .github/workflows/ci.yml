@@ -130,7 +130,7 @@ jobs:
     # del script con una expresión de GitHub: así un valor con comillas o `$( )` no
     # se ejecuta como código.
     env:
-      IMAGE: pos-app:${{ github.sha }}
+      IMAGE: mi-comercio:${{ github.sha }}
       APP_DOMAIN: ${{ vars.APP_DOMAIN }}
       # Ruta base (RF-27): la misma que en /srv/mi-comercio/.env y en el proxy.
       APP_BASE_PATH: ${{ vars.APP_BASE_PATH }}

@@ -129,18 +129,18 @@ Etiquetas: `[BE]` backend, `[FE]` frontend, `[INFRA]` servidor, despliegue y CI/
 - Endurecer el acceso SSH del operador (solo con clave, sin root, bloqueo de IPs tras intentos fallidos): queda para una spec futura de seguridad.
 
 ## Criterios de finalización
-- Cada RF `[INFRA]` tiene su verificación manual sobre el VPS o en GitHub aprobada: acceso por HTTPS, redirección desde HTTP, puertos cerrados y hora de Argentina en una venta de prueba.
+- Cada RF `[INFRA]` tiene su verificación manual sobre el VPS o en GitHub aprobada: acceso por HTTPS, redirección desde HTTP, puertos cerrados y hora de Argentina en una venta de prueba. Excepción: las pruebas de los casos de falla de la CI y del despliegue (RF-15, RF-17, RF-22, RF-24 y RF-26) se eliminaron el 2026-12-18 por decisión del operador; esos RF se dan por cumplidos con su implementación y su procedimiento documentado.
 - RF-4 `[FE]`: recorrido manual completo en el dominio (autorizar un equipo con Google, entrar con PIN, vender, cerrar caja).
 - RF-5 `[BE]`: comportamiento verificado. Si requiere un cambio de código, con su test.
-- CI probada: un PR con un test roto (unitario o de integración) queda en rojo y no se puede mergear, y uno sano queda en verde.
+- CI activa: `main` exige un PR con los checks `backend` y `frontend` en verde, y un PR sano queda en verde y se puede mergear. La prueba con un PR que rompe un test a propósito se eliminó el 2026-12-18 por decisión del operador (era T24).
 - CD probado: un merge a `main` se despliega solo con su migración, la app responde en el dominio y GitHub registra el commit desplegado.
-- Un despliegue que falla a propósito queda en rojo y la versión anterior se recupera con el procedimiento de vuelta atrás.
+- Vuelta atrás documentada: el procedimiento está en el runbook. La prueba con un despliegue que falla a propósito se eliminó el 2026-12-18 por decisión del operador (era T25).
 - Reinicio probado: después de reiniciar el VPS, la app vuelve a responder en el dominio sin intervención.
 - Caída probada: al matar el contenedor de la app, vuelve a responder solo.
 - Persistencia probada: al recrear todos los contenedores, se conservan los datos, los avatares y el certificado.
 - Renovación probada: `certbot renew --dry-run` termina en verde.
-- Configuración probada: un cambio en la configuración del servidor web llega al VPS con el merge, y una configuración inválida deja el despliegue en rojo sin afectar el sitio.
-- Nombre probado: el frontend, el backend, los logs, los contenedores y los volúmenes usan el mismo nombre; un cambio de nombre deja el despliegue en rojo sin tocar nada y, aplicado con el procedimiento documentado, todos los nombres pasan al nuevo y se conservan los datos.
+- Configuración del servidor web: llega al VPS con cada despliegue y se valida antes de aplicarse. Las pruebas con un cambio y con una configuración inválida mergeados a propósito se eliminaron el 2026-12-18 por decisión del operador (era T25).
+- Nombre: el frontend, el backend, los logs, los contenedores y los volúmenes usan el mismo nombre, y el procedimiento de cambio de nombre está documentado. La prueba de un cambio de nombre sobre el servidor se eliminó el 2026-12-18 por decisión del operador (era T25).
 - Ruta base probada: la raíz del dominio y la ruta base sin barra redirigen a `/mi-comercio/`; la SPA, la API, los avatares y el login con Google funcionan bajo esa ruta; y en desarrollo todo sigue funcionando en la raíz.
 - Procedimientos documentados: despliegue, vuelta atrás de versión y rearranque.
 - `poetry run pytest`, `npm run typecheck`, `npm run build` y `npm test` en verde.

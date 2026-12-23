@@ -33,7 +33,7 @@ Internet ──80/443──▶ nginx (único servicio que publica puertos)
                         │ https://<dominio>/mi-comercio/…  →  app:8000/…  (le quita la ruta base)
                         │ https://<dominio>/               →  301 a /mi-comercio/
                         ▼
-                      app (imagen pos-app:<sha>, 1 worker)  ◀── migrate (un solo uso: alembic upgrade head)
+                      app (imagen mi-comercio:<sha>, 1 worker)  ◀── migrate (un solo uso: alembic upgrade head)
                         │
                         ▼
                       mariadb:10.11 (sin puertos publicados)
@@ -80,15 +80,15 @@ Se construye en tres etapas:
 
 `.dockerignore`: `**/node_modules`, `**/.venv`, `**/__pycache__`, `.env*` (salvo `.env.example`), `backend/media`, `backend/tests`, `.git` y `frontend/dist`.
 
-La imagen se construye en la CI, nunca en el VPS (RF-18), y lleva el commit como tag: `pos-app:<sha>`.
+La imagen se construye en la CI, nunca en el VPS (RF-18), y lleva el commit como tag: `mi-comercio:<sha>`.
 
 ## `deploy/compose.yml`
 
 | Servicio | Imagen | Claves |
 |---|---|---|
 | `mariadb` | `mariadb:10.11` (la misma que desarrollo) | Variables `MARIADB_*` desde `.env`, volumen `db_data`, monta `50-pos.cnf` en `/etc/mysql/conf.d`, healthcheck `healthcheck.sh --connect --innodb_initialized`. **Sin `ports`** (RF-6). |
-| `migrate` | `pos-app:${APP_IMAGE_TAG}` | `command: alembic upgrade head`, `env_file: backend.env`, `depends_on: mariadb (service_healthy)`, `restart: "no"`. |
-| `app` | `pos-app:${APP_IMAGE_TAG}` | `env_file: backend.env`, `PUBLIC_BASE_URL=https://${APP_DOMAIN}${APP_BASE_PATH}` (RF-27, RF-28), `POS_HOST=0.0.0.0`, `POS_WORKERS=1`, `AVATARS_DIR=/data/avatars` (volumen `avatars`), `stop_grace_period: 30s`, `depends_on: migrate (service_completed_successfully)`. **Sin `ports`** (RF-6). |
+| `migrate` | `mi-comercio:${APP_IMAGE_TAG}` | `command: alembic upgrade head`, `env_file: backend.env`, `depends_on: mariadb (service_healthy)`, `restart: "no"`. |
+| `app` | `mi-comercio:${APP_IMAGE_TAG}` | `env_file: backend.env`, `PUBLIC_BASE_URL=https://${APP_DOMAIN}${APP_BASE_PATH}` (RF-27, RF-28), `POS_HOST=0.0.0.0`, `POS_WORKERS=1`, `AVATARS_DIR=/data/avatars` (volumen `avatars`), `stop_grace_period: 30s`, `depends_on: migrate (service_completed_successfully)`. **Sin `ports`** (RF-6). |
 | `nginx` | `nginx:stable-alpine` | `ports: 80:80, 443:443`, plantillas en `/etc/nginx/templates`, volúmenes `letsencrypt` (solo lectura) y `certbot_webroot`, variables `APP_DOMAIN` y `APP_BASE_PATH`. |
 | `certbot` | `certbot/certbot` | `profiles: [tools]`, por lo que no arranca con `up`. Volúmenes `letsencrypt` y `certbot_webroot`. |
 
@@ -104,7 +104,7 @@ La imagen se construye en la CI, nunca en el VPS (RF-18), y lleva el commit como
 **Fuente única: la variable `COMPANY_NAME` del entorno `production` en GitHub.** El valor recorre GitHub → imagen → servidor:
 1. El job `deploy` corta si `COMPANY_NAME` está vacía y construye con `--build-arg COMPANY_NAME=...`.
 2. En el `Dockerfile`, el mismo `ARG COMPANY_NAME` se expone como `VITE_COMPANY_NAME` (bundle del frontend) y como `POS_COMPANY_NAME` (backend: título de `/api/docs` y carpeta de logs, `company.py`).
-3. En el servidor, `deploy.sh` obtiene de la **imagen misma** el nombre normalizado, con la función del backend: `docker run --rm --entrypoint python3 pos-app:<sha> -c "from infrastructure.web.company import company_slug, get_company_name; print(company_slug(get_company_name()))"`. La carpeta de logs y el prefijo de los volúmenes salen idénticos por construcción.
+3. En el servidor, `deploy.sh` obtiene de la **imagen misma** el nombre normalizado, con la función del backend: `docker run --rm --entrypoint python3 mi-comercio:<sha> -c "from infrastructure.web.company import company_slug, get_company_name; print(company_slug(get_company_name()))"`. La carpeta de logs y el prefijo de los volúmenes salen idénticos por construcción.
 4. `compose.yml` usa `name: ${APP_INSTANCE}`. `APP_INSTANCE` vive en `.env.instance` y solo lo escriben `deploy.sh init` y `deploy.sh rename`.
 
 Sin reemplazos: `backend.env` no puede definir `POS_COMPANY_NAME` (`deploy.sh config` corta si la encuentra), y compose no se la pasa a la app.
@@ -122,7 +122,7 @@ Sin reemplazos: `backend.env` no puede definir `POS_COMPANY_NAME` (`deploy.sh co
    Los volúmenes viejos no se borran: `status` los lista y el runbook explica cómo borrarlos después de verificar.
 4. Se vuelve a correr el job en GitHub: los nombres coinciden, el despliegue queda en verde y en «Deployments».
 
-El tag de la imagen, `pos-app:<sha>`, queda genérico: es interno del VPS y lo usan la limpieza y la vuelta atrás. En desarrollo siguen separados `frontend/.env.local` y `backend/.env`.
+El nombre de la imagen, `mi-comercio:<sha>`, es el del proyecto y no el del comercio: no cambia con `COMPANY_NAME`, es interno del VPS y lo usan la limpieza y la vuelta atrás. En desarrollo siguen separados `frontend/.env.local` y `backend/.env`.
 
 ## Ruta base (RF-27, RF-28, RF-29)
 
@@ -226,10 +226,10 @@ Se dispara con `push` a cualquier rama y con `pull_request`.
 - `environment: production` con `url: https://${{ vars.APP_DOMAIN }}/` (redirige a la ruta base). GitHub registra en «Deployments» qué commit quedó desplegado (RF-16).
 - `concurrency: { group: deploy-production, cancel-in-progress: false }`. Un segundo merge espera al primero sin cancelarlo (RF-17).
 - Pasos:
-  1. Corta si `vars.COMPANY_NAME` está vacía y corre `docker build --build-arg COMPANY_NAME="${{ vars.COMPANY_NAME }}" -t pos-app:${{ github.sha }} .` (RF-18, RF-26).
+  1. Corta si `vars.COMPANY_NAME` está vacía y corre `docker build --build-arg COMPANY_NAME="${{ vars.COMPANY_NAME }}" -t mi-comercio:${{ github.sha }} .` (RF-18, RF-26).
   2. Configura SSH con `VPS_SSH_KEY` (archivo temporal con permisos 600, que nunca se imprime), `VPS_KNOWN_HOSTS` y el puerto `vars.VPS_SSH_PORT` (22 si está vacía; corta si no es un número).
   3. `tar -cz -C deploy compose.yml nginx mariadb | ssh deploy@$VPS_HOST sudo /srv/mi-comercio/bin/deploy.sh config <sha>`: sube y valida la configuración de esa versión (RF-24). Si es inválida, el job termina en rojo antes de tocar nada.
-  4. `docker save pos-app:<sha> | gzip | ssh deploy@$VPS_HOST sudo /srv/mi-comercio/bin/deploy.sh deploy <sha>`: la imagen viaja por stdin, sin registry, y `deploy` aplica la configuración ya validada.
+  4. `docker save mi-comercio:<sha> | gzip | ssh deploy@$VPS_HOST sudo /srv/mi-comercio/bin/deploy.sh deploy <sha>`: la imagen viaja por stdin, sin registry, y `deploy` aplica la configuración ya validada.
   5. `curl -fsSL https://<dominio>/` sigue la redirección hasta la ruta base y toma la URL final (`%{url_effective}`); después `curl -fsS <URL final>api/auth/device`. Prueban de punta a punta nginx, TLS, la redirección de la raíz y la app (RF-1, RF-16, RF-27), sin repetir la ruta base en GitHub.
 - Si cualquier paso falla, el job queda en rojo y el despliegue figura como fallido en GitHub (RF-15).
 
@@ -250,7 +250,7 @@ Si las dos validaciones pasan, renombra la carpeta a `config/<sha>/`. Si alguna 
 
 **`deploy <sha>`:**
 1. `flock -n /srv/mi-comercio/deploy.lock`, o espera hasta 10 minutos (RF-17).
-2. Recibe la imagen desde stdin en un archivo en disco y, **antes** de `docker load`, revisa que `manifest.json` e `index.json` traigan solo el tag `pos-app:<sha>`: `docker load` pisa cualquier tag del archivo, y una imagen con el nombre de `nginx` o `mariadb` reemplazaría a las oficiales. Verifica que existan `pos-app:<sha>` y `config/<sha>/`. Compara el nombre normalizado de la imagen con `.env.instance`; si difieren, sale con código 1 sin parar nada y remite a `rename` (RF-26).
+2. Recibe la imagen desde stdin en un archivo en disco y, **antes** de `docker load`, revisa que `manifest.json` e `index.json` traigan solo el tag `mi-comercio:<sha>`: `docker load` pisa cualquier tag del archivo, y una imagen con el nombre de `nginx` o `mariadb` reemplazaría a las oficiales. Verifica que existan `mi-comercio:<sha>` y `config/<sha>/`. Compara el nombre normalizado de la imagen con `.env.instance`; si difieren, sale con código 1 sin parar nada y remite a `rename` (RF-26).
 3. Guarda el tag activo de `.env.image` como `PREV`.
 4. `docker compose stop app`. Acá empieza el corte, aceptado por la spec.
 5. Copia `config/<sha>/` sobre `/srv/mi-comercio/` (`compose.yml`, `nginx/templates/`, `mariadb/50-pos.cnf`). Antes compara sumas de verificación para saber qué cambió (RF-24). Si cambió `50-pos.cnf`, recrea MariaDB con `docker compose up -d --wait --force-recreate mariadb`, porque el archivo se monta suelto y un `restart` seguiría viendo el viejo. Aprovecha el corte.
@@ -260,7 +260,7 @@ Si las dos validaciones pasan, renombra la carpeta a `config/<sha>/`. Si alguna 
 9. Aplica el resto de la configuración (RF-24):
    - si cambiaron las plantillas de nginx, `docker compose up -d --force-recreate nginx`;
    - si cambió `compose.yml`, `docker compose up -d --remove-orphans`, que recrea solo los servicios cuya definición cambió.
-10. Conserva 3 versiones, incluida la activa, y borra las demás imágenes `pos-app` y carpetas `config/<sha>/`. Después corre `docker image prune -f` (RF-22). El orden es el de llegada de `config/<sha>`, que es el orden de los despliegues: la fecha de construcción de la imagen no sirve, porque un build que solo cambia etiquetas la repite.
+10. Conserva 3 versiones, incluida la activa, y borra las demás imágenes `mi-comercio` y carpetas `config/<sha>/`. Después corre `docker image prune -f` (RF-22). El orden es el de llegada de `config/<sha>`, que es el orden de los despliegues: la fecha de construcción de la imagen no sirve, porque un build que solo cambia etiquetas la repite.
 
 **`rollback <sha> [--downgrade <revisión>]`** (RF-15):
 - Si se pasa `--downgrade`, primero corre `alembic downgrade <revisión>` con la imagen **activa**, que es la que tiene esos scripts.
@@ -409,7 +409,7 @@ Un ruleset de GitHub sobre `main`, configurado a mano y documentado en el runboo
 | RF-19 | INFRA | Secretos del entorno + `deploy` restringido | Revisar secretos y sudoers; el repo no tiene secretos |
 | RF-20 | INFRA | `docker.service` habilitado + `restart: unless-stopped` | `reboot` → la app responde sola |
 | RF-21 | INFRA | `restart: unless-stopped` + runbook | El proceso de la app termina (`kill 1` dentro del contenedor) → vuelve sola. `docker kill` es una parada manual y no reinicia |
-| RF-22 | INFRA | `daemon.json`, limpieza de imágenes y rotación de logs | Después de 4 despliegues quedan 3 imágenes `pos-app` |
+| RF-22 | INFRA | `daemon.json`, limpieza de imágenes y rotación de logs | Después de 4 despliegues quedan 3 imágenes `mi-comercio` |
 | RF-23 | INFRA | Volúmenes `db_data`, `avatars`, `letsencrypt` y `certbot_webroot` | `down` y `up -d` → datos, avatares y certificado intactos |
 | RF-24 | INFRA | `deploy.sh config` (validación) + pasos 5 y 9 de `deploy` + paso 3 del job | Un cambio en una plantilla de nginx llega con el merge; una plantilla rota deja el job en rojo y el sitio sigue funcionando |
 | RF-25 | BE | `company.py` + `POS_COMPANY_NAME` en el Dockerfile | `test_company.py` + `docker run` con un nombre de prueba: logs en `~/.local/share/<slug>/` |

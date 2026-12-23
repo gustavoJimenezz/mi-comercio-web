@@ -4,7 +4,7 @@
 
 export function RecentSales() {
   return (
-    <section className="card sales-card sales-history">
+    <section className="card sales-card sales-recent">
       <header className="sales-card-header">
         <h2 className="sales-card-title">Historial de compras realizadas</h2>
         <button type="button" className="sales-link" disabled>

@@ -3,13 +3,13 @@
  *
  * - Margen por defecto 30 %. Costo o margen recalculan el precio; editar el precio recalcula el
  *   margen y se envía `final_price` para que el servidor fije el margen exacto.
- * - En edición el stock se muestra pero no se edita (va por movimientos de stock).
+ * - En edición el stock es editable: si cambia, al guardar se fija con un ajuste de stock (spec 013).
+ *   Las variantes nuevas usan «Stock inicial».
  * - Enter guarda, Esc cancela.
  */
 
 import { useState, type FormEvent } from 'react'
 import { Modal } from '../../../shared/components/Modal'
-import { formatQuantity } from '../../../shared/lib/format'
 import { UNIT_OPTIONS } from '../../../shared/lib/units'
 import { errorMessage } from '../hooks/useInventory'
 import {
@@ -180,12 +180,10 @@ export function ProductFormModal({ product, categories, onSave, onClose }: Produ
                   <td>{numberInput(v, 'margin', 'Margen')}</td>
                   <td>{numberInput(v, 'price', 'Precio final', 'product-form-price')}</td>
                   <td>{numberInput(v, 'minStock', 'Stock mínimo')}</td>
-                  <td className="text-right">
-                    {v.original ? (
-                      <span className="product-form-stock">{formatQuantity(v.original.stock)}</span>
-                    ) : (
-                      numberInput(v, 'initialStock', 'Stock inicial')
-                    )}
+                  <td>
+                    {v.original
+                      ? numberInput(v, 'stock', 'Stock')
+                      : numberInput(v, 'initialStock', 'Stock inicial')}
                   </td>
                   <td>
                     <button

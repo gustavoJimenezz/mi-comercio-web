@@ -1,14 +1,15 @@
 /**
- * Admin › Categorías: alta (o reactivación de una dada de baja con el mismo nombre),
+ * Admin › Categorías: alta desde un modal (o reactivación de una dada de baja con el mismo nombre),
  * renombrado en la fila, baja lógica con confirmación e importación desde Excel/CSV.
  * Muestra cuántos productos activos usa cada una.
  */
 
-import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useState, type KeyboardEvent } from 'react'
 import { useCategories } from '../hooks/useCategories'
 import { errorMessage } from '../hooks/useInventory'
 import type { Category } from '../types'
 import { CategoryImportModal } from './CategoryImportModal'
+import { CreateCategoryModal } from './CreateCategoryModal'
 import { DeleteCategoryModal } from './DeleteCategoryModal'
 import './InventoryView.css'
 import './CategoriesView.css'
@@ -18,31 +19,18 @@ type Notice = { type: 'success' | 'error'; text: string }
 export function CategoriesView() {
   const { categories, productCounts, status, error, reload, createCategory, renameCategory, deleteCategory } =
     useCategories()
-  const [newName, setNewName] = useState('')
-  const [creating, setCreating] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
   const [editing, setEditing] = useState<{ id: number; name: string } | null>(null)
   const [saving, setSaving] = useState(false)
   const [toDelete, setToDelete] = useState<Category | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [importOpen, setImportOpen] = useState(false)
-  const newInputRef = useRef<HTMLInputElement>(null)
 
-  const handleCreate = async (e: FormEvent) => {
-    e.preventDefault()
-    const name = newName.trim()
-    if (!name || creating) return
-    setCreating(true)
-    setNotice(null)
-    try {
-      const created = await createCategory(name)
-      setNewName('')
-      setNotice({ type: 'success', text: `Categoría «${created.name}» creada.` })
-    } catch (err) {
-      setNotice({ type: 'error', text: errorMessage(err, 'No se pudo crear la categoría.') })
-    } finally {
-      setCreating(false)
-      newInputRef.current?.focus()
-    }
+  const handleCreate = async (name: string) => {
+    const created = await createCategory(name)
+    setCreateOpen(false)
+    setNotice({ type: 'success', text: `Categoría «${created.name}» creada.` })
+    return created
   }
 
   const startEdit = (category: Category) => {
@@ -94,19 +82,17 @@ export function CategoriesView() {
     <section className="inventory">
       <header className="inventory-header">
         <h2 className="inventory-title">Categorías</h2>
-        <form className="inventory-toolbar" onSubmit={(e) => void handleCreate(e)}>
-          <input
-            ref={newInputRef}
-            className="input categories-new"
-            placeholder="Nueva categoría…"
-            aria-label="Nombre de la nueva categoría"
-            maxLength={100}
-            autoFocus
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-          />
-          <button type="submit" className="btn btn-primary" disabled={!newName.trim() || creating}>
-            {creating ? 'Creando…' : '+ Crear'}
+        <div className="inventory-toolbar">
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              setNotice(null)
+              setEditing(null)
+              setCreateOpen(true)
+            }}
+          >
+            Crear categoría
           </button>
           <button
             type="button"
@@ -119,7 +105,7 @@ export function CategoriesView() {
           >
             Importar desde Excel
           </button>
-        </form>
+        </div>
       </header>
 
       {error && (
@@ -134,7 +120,7 @@ export function CategoriesView() {
       )}
 
       <div className="card inventory-table-wrap">
-        <table className="table">
+        <table className="table categories-table">
           <thead>
             <tr>
               <th>Nombre</th>
@@ -150,10 +136,10 @@ export function CategoriesView() {
                 </td>
               </tr>
             ) : (
-              categories.map((category) => {
+              categories.map((category, index) => {
                 const isEditing = editing?.id === category.id
                 return (
-                  <tr key={category.id}>
+                  <tr key={category.id} className={index % 2 === 1 ? 'inventory-row-alt' : undefined}>
                     <td>
                       {isEditing ? (
                         <input
@@ -214,14 +200,15 @@ export function CategoriesView() {
         {categories.length} categoría{categories.length !== 1 ? 's' : ''}. Renombrar: Enter guarda, Esc cancela.
       </div>
 
-      {importOpen && (
-        <CategoryImportModal
-          onImported={() => void reload()}
-          onClose={() => {
-            setImportOpen(false)
-            newInputRef.current?.focus()
-          }}
+      {createOpen && (
+        <CreateCategoryModal
+          categories={categories}
+          onCreate={handleCreate}
+          onClose={() => setCreateOpen(false)}
         />
+      )}
+      {importOpen && (
+        <CategoryImportModal onImported={() => void reload()} onClose={() => setImportOpen(false)} />
       )}
       {toDelete && (
         <DeleteCategoryModal

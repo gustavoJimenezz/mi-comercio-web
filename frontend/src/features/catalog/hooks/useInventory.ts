@@ -7,6 +7,7 @@ import { ApiError } from '../../../shared/lib/httpClient'
 import {
   toProductCreate,
   toProductUpdate,
+  toStockAdjustment,
   toVariantCreate,
   toVariantUpdate,
   type ProductDraft,
@@ -23,8 +24,10 @@ export function errorMessage(err: unknown, fallback: string): string {
 
 /**
  * Edición de un producto existente. No es atómica (varios requests):
- * ficha → variantes editadas → variantes nuevas → bajas. Las bajas van al final para que el
- * producto nunca quede sin variantes activas (eso lo daría de baja entero).
+ * ficha → variantes editadas → ajustes de stock → variantes nuevas → bajas.
+ * Los ajustes van después del `PUT` de cada variante para que el servidor valide la fracción
+ * contra la unidad nueva (spec 013). Las bajas van al final para que el producto nunca quede
+ * sin variantes activas (eso lo daría de baja entero).
  */
 async function updateExisting(product: Product, draft: ProductDraft): Promise<void> {
   const productBody = toProductUpdate(draft, product)
@@ -34,6 +37,11 @@ async function updateExisting(product: Product, draft: ProductDraft): Promise<vo
     if (variant.original === null) continue
     const body = toVariantUpdate(variant)
     if (body) await catalogAdminService.updateVariant(variant.original.id, body)
+  }
+  for (const variant of draft.variants) {
+    if (variant.original === null) continue
+    const targetStock = toStockAdjustment(variant)
+    if (targetStock !== null) await catalogAdminService.adjustStock(variant.original.id, targetStock)
   }
   for (const variant of draft.variants) {
     if (variant.original === null) await catalogAdminService.addVariant(product.id, toVariantCreate(variant))

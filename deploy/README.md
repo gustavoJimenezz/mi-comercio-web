@@ -227,6 +227,22 @@ Las cajas se autorizan con una cuenta de Google de `GOOGLE_ALLOWED_EMAILS`.
   sudo grep -E '^GOOGLE_CLIENT_(ID|SECRET)=$' /srv/mi-comercio/backend.env   # no imprime nada
   ```
 
+**Si Google responde `Error 400: redirect_uri_mismatch`:** el URI del callback no está, exactamente igual, en el cliente cuyo ID está en `backend.env`. Pasó el 2026-12-18, al reusar el cliente de desarrollo, que solo tenía el URI de `localhost`. Para arreglarlo:
+- Ver qué URI manda la app:
+
+  ```bash
+  # [tu máquina]
+  curl -s -o /dev/null -w '%{redirect_url}\n' https://<dominio><ruta base>/api/auth/google/login | grep -o 'redirect_uri=[^&]*'
+  ```
+
+  Sale codificado: `%3A` es `:` y `%2F` es `/`.
+
+- En la consola nueva, el cliente está en **Google Auth Platform → Clientes**, y los usuarios de prueba en **Público**. La página «Descripción general» solo muestra gráficos.
+- Agregar el URI en **«URIs de redireccionamiento autorizados»**, sin borrar el de `localhost` si el cliente también se usa en desarrollo. Google puede tardar unos minutos en aplicarlo.
+- «Orígenes autorizados de JavaScript» no hace falta: el login lo hace el backend, no el navegador.
+
+`GOOGLE_ALLOWED_EMAILS` no interviene en este error: la app lo revisa recién cuando Google la devuelve al callback.
+
 ### 5. Certificado HTTPS
 
 Lo emite y lo renueva el proxy (README de `servidor-vps`, «Dominios y certificados»). Acá solo se comprueba.
@@ -399,7 +415,7 @@ Vuelve a aplicar la configuración de esa versión, la pone en marcha y espera e
    ```bash
    # [VPS]
    dc run --rm migrate alembic current                                           # revisión actual de la base
-   sudo docker run --rm --network none --entrypoint alembic pos-app:<sha> heads   # head de la versión de destino
+   sudo docker run --rm --network none --entrypoint alembic mi-comercio:<sha> heads   # head de la versión de destino
    ```
 
 2. Volver atrás bajando la base hasta esa revisión. El downgrade lo corre la versión **activa**, que es la que tiene los scripts para deshacer sus migraciones. Con terminal, pide escribir `si`:

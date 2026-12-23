@@ -129,13 +129,17 @@ export function InventoryView({ readOnly = false }: InventoryViewProps) {
                 </td>
               </tr>
             ) : (
-              rows.map(({ product, variants }) => {
+              rows.map(({ product, variants }, index) => {
                 const span = variants.length
+                const altClass = index % 2 === 1 ? 'inventory-row-alt' : ''
                 const category = product.category_id !== null ? categoryNames.get(product.category_id) : undefined
                 return (
                   <Fragment key={product.id}>
                     {variants.map((v, i) => (
-                      <tr key={v.id} className={i === span - 1 ? 'inventory-group-end' : undefined}>
+                      <tr
+                        key={v.id}
+                        className={[altClass, i === span - 1 ? 'inventory-group-end' : ''].filter(Boolean).join(' ') || undefined}
+                      >
                         {i === 0 && (
                           <>
                             <td rowSpan={span} className="inventory-product">{product.name}</td>
