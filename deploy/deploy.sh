@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Despliegue del POS en el VPS (spec 001). Lo instala provision.sh en
+# Despliegue del POS en el VPS (spec 001). Lo instala instalar.sh en
 # /srv/mi-comercio/bin/deploy.sh con dueño root, y NO se actualiza desde GitHub: corre como
 # root, y si GitHub pudiera reemplazarlo tendría control total del servidor (RF-19).
 #
@@ -34,8 +34,7 @@ set -euo pipefail
 APP_DIR="${APP_DIR:-/srv/mi-comercio}"
 LOCK_TIMEOUT="${LOCK_TIMEOUT:-600}"
 CONFIG_DIR="$APP_DIR/config"
-NGINX_IMAGE="nginx:stable-alpine"
-HTTPS_TEMPLATE="10-https.conf.template"
+PROXY_NETWORK="proxy"
 MAX_CONFIG_BYTES=$((5 * 1024 * 1024))
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-30}"
 IMAGE_REPO="pos-app"
@@ -43,7 +42,7 @@ MAX_IMAGE_BYTES=$((2 * 1024 * 1024 * 1024))
 KEEP_VERSIONS=3
 # Volúmenes del proyecto (compose.yml) e imagen auxiliar para copiarlos en `rename`:
 # ya está en el servidor, así que no hace falta bajar nada.
-VOLUMES=(db_data avatars letsencrypt certbot_webroot)
+VOLUMES=(db_data avatars)
 HELPER_IMAGE="mariadb:10.11"
 REV_RE='^[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}$'
 
@@ -51,11 +50,10 @@ REV_RE='^[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}$'
 SHA_RE='^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
 INSTANCE_RE='^[a-z0-9][a-z0-9_-]{0,62}$'
 # Ruta base del POS (APP_BASE_PATH de .env, RF-27): /, minúsculas, números y guiones,
-# sin barra final. Va dentro de las plantillas de nginx, incluso en una expresión
-# regular, así que no se acepta ningún otro carácter.
+# sin barra final. Tiene que coincidir con la ruta del proxy (servidor-vps).
 BASE_PATH_RE='^/[a-z0-9][a-z0-9-]{0,62}$'
 # Únicas rutas que puede traer el tar de configuración.
-TAR_MEMBER_RE='^(\./)?(compose\.yml|nginx/|nginx/templates/|nginx/templates/[A-Za-z0-9][A-Za-z0-9._-]*|mariadb/|mariadb/[A-Za-z0-9][A-Za-z0-9._-]*\.cnf)$'
+TAR_MEMBER_RE='^(\./)?(compose\.yml|mariadb/|mariadb/[A-Za-z0-9][A-Za-z0-9._-]*\.cnf)$'
 
 # Imprime el comentario del principio del script (hasta la primera línea sin #).
 usage() {
@@ -127,33 +125,12 @@ dc() {
         "$@"
 }
 
-# ¿Existe el certificado del dominio en el volumen letsencrypt?
-# No crea el volumen si no existe (lo crea compose, con sus etiquetas).
-cert_exists() {
-    local domain="$1" volume="${APP_INSTANCE}_letsencrypt"
-    docker volume inspect "$volume" >/dev/null 2>&1 || return 1
-    docker run --rm --entrypoint test -v "$volume:/etc/letsencrypt:ro" "$NGINX_IMAGE" \
-        -f "/etc/letsencrypt/live/$domain/fullchain.pem"
-}
-
-# Regla de la plantilla HTTPS: activa si y solo si existe el certificado. El repo
-# siempre la trae como .disabled; sin esta regla, un despliegue apagaría HTTPS.
-apply_https_rule() {
-    local templates_dir="$1" domain="$2"
-    local enabled="$templates_dir/$HTTPS_TEMPLATE" disabled="$templates_dir/$HTTPS_TEMPLATE.disabled"
-    if cert_exists "$domain"; then
-        [[ ! -f "$disabled" ]] || mv -f "$disabled" "$enabled"
-    else
-        [[ ! -f "$enabled" ]] || mv -f "$enabled" "$disabled"
-    fi
-}
-
 # --- init -----------------------------------------------------------------------
 
 cmd_init() {
     local name="${1:-}"
     [[ -n "$name" ]] || die "uso: deploy.sh init \"<nombre del comercio>\" (el mismo texto que COMPANY_NAME en GitHub)."
-    [[ -d "$APP_DIR" ]] || die "no existe $APP_DIR: correr primero provision.sh."
+    [[ -d "$APP_DIR" ]] || die "no existe $APP_DIR: correr primero instalar.sh."
 
     local slug
     slug="$(slugify "$name")" || die "no se pudo normalizar el nombre (¿no es UTF-8?)."
@@ -185,42 +162,21 @@ cmd_init() {
 
 # Revisa que el compose.yml no pida más que desplegar (RF-19): sin contenedores
 # privilegiados, sin compartir red/procesos del host y sin montar rutas del host
-# fuera de nginx/ y mariadb/ de APP_DIR. Recibe la salida de `docker compose config`.
+# fuera de mariadb/ de APP_DIR, y sin publicar puertos: 80 y 443 son del proxy del
+# servidor (RF-6). Recibe la salida de `docker compose config`.
 check_compose_security() {
     local config="$1" forbidden
-    forbidden="$(grep -nE '^[[:space:]]+(privileged: true|network_mode: host|pid: host|ipc: host|uts: host|userns_mode: host|cap_add:|devices:|security_opt:)' <<<"$config" || true)"
-    [[ -z "$forbidden" ]] || die "compose.yml pide permisos sobre el host que no se aceptan:"$'\n'"$forbidden"
+    forbidden="$(grep -nE '^[[:space:]]+(privileged: true|network_mode: host|pid: host|ipc: host|uts: host|userns_mode: host|cap_add:|devices:|security_opt:|published:)' <<<"$config" || true)"
+    [[ -z "$forbidden" ]] || die "compose.yml pide permisos o puertos del host que no se aceptan:"$'\n'"$forbidden"
 
     local source bad=""
     while IFS= read -r source; do
         case "$source" in
-            "$APP_DIR/nginx/"* | "$APP_DIR/mariadb/"*) ;;
+            "$APP_DIR/mariadb/"*) ;;
             *) bad+="  $source"$'\n' ;;
         esac
     done < <(awk '/type: bind/ {bind=1; next} bind && /source:/ {print $2; bind=0} /type:/ {bind=0}' <<<"$config")
-    [[ -z "$bad" ]] || die "compose.yml monta rutas del host que no se aceptan (solo $APP_DIR/nginx y $APP_DIR/mariadb):"$'\n'"$bad"
-}
-
-# nginx -t con las plantillas de la versión nueva, en un contenedor aparte: no toca
-# el nginx que está atendiendo.
-check_nginx_config() {
-    local templates_dir="$1" domain="$2" base_path="$3"
-    local volume_args=()
-    if docker volume inspect "${APP_INSTANCE}_letsencrypt" >/dev/null 2>&1; then
-        volume_args=(-v "${APP_INSTANCE}_letsencrypt:/etc/letsencrypt:ro")
-    fi
-    local output
-    if ! output="$(docker run --rm \
-        -e "APP_DOMAIN=$domain" \
-        -e "APP_BASE_PATH=$base_path" \
-        -e "NGINX_ENVSUBST_FILTER=^APP_" \
-        -v "$templates_dir:/etc/nginx/templates:ro" \
-        --tmpfs /etc/nginx/conf.d \
-        "${volume_args[@]}" \
-        "$NGINX_IMAGE" nginx -t 2>&1)"; then
-        grep -E 'nginx:|emerg|error' <<<"$output" >&2 || echo "$output" >&2
-        return 1
-    fi
+    [[ -z "$bad" ]] || die "compose.yml monta rutas del host que no se aceptan (solo $APP_DIR/mariadb):"$'\n'"$bad"
 }
 
 cmd_config() {
@@ -238,8 +194,7 @@ cmd_config() {
         die "backend.env define PUBLIC_BASE_URL: compose.yml la arma con APP_DOMAIN y APP_BASE_PATH de .env. Quitar esa línea."
     fi
 
-    read_domain
-    local domain="$DOMAIN" base_path="$BASE_PATH"
+    check_public_url
 
     install -d -m 750 "$CONFIG_DIR"
     # Globales (no local): el trap corre al salir del script, fuera de esta función.
@@ -270,23 +225,16 @@ cmd_config() {
     find "$staged" -type d -exec chmod 755 {} +
     find "$staged" -type f -exec chmod 644 {} +
     local required
-    for required in compose.yml nginx/templates/00-http.conf.template mariadb/50-pos.cnf; do
+    for required in compose.yml mariadb/50-pos.cnf; do
         [[ -f "$staged/$required" ]] || die "a la configuración le falta $required."
     done
 
-    # 2. Plantilla HTTPS según exista o no el certificado (regla de init-cert.sh).
-    apply_https_rule "$staged/nginx/templates" "$domain"
-
-    # 3. compose.yml válido, con las rutas relativas resueltas contra APP_DIR (donde
+    # 2. compose.yml válido, con las rutas relativas resueltas contra APP_DIR (donde
     #    va a quedar), y sin pedir permisos sobre el host.
     local compose_config
     compose_config="$(dc -f "$staged/compose.yml" config 2>&1)" \
         || die "compose.yml inválido:"$'\n'"$compose_config"
     check_compose_security "$compose_config"
-
-    # 4. nginx -t con las plantillas nuevas.
-    check_nginx_config "$staged/nginx/templates" "$domain" "$base_path" \
-        || die "nginx rechazó las plantillas de la versión $sha: no se aplica nada."
 
     rm -rf "$final"
     mv "$staged" "$final"
@@ -298,7 +246,7 @@ cmd_config() {
 
 # Recibe por stdin el `docker save | gzip` y lo carga. Antes de cargarlo revisa que
 # traiga solo el tag pos-app:<sha>: `docker load` pisa cualquier tag que venga en el
-# archivo, y una imagen llamada nginx:stable-alpine o mariadb:10.11 reemplazaría a
+# archivo, y una imagen llamada mariadb:10.11 reemplazaría a
 # las oficiales que usa el servidor.
 receive_image() {
     local ref="$1"
@@ -338,30 +286,34 @@ image_instance() {
         'from infrastructure.web.company import company_slug, get_company_name; print(company_slug(get_company_name()))'
 }
 
+# Configuración anterior a la separación del proxy: trae su propio nginx, que chocaría
+# con el del servidor en los puertos 80 y 443.
+has_own_nginx() {
+    [[ -d "$1/nginx" ]]
+}
+
 # Copia la configuración de una versión sobre APP_DIR. Solo copia lo que cambió y
-# deja en CHANGED_COMPOSE, CHANGED_NGINX y CHANGED_MARIADB (0 o 1) qué fue.
+# deja en CHANGED_COMPOSE y CHANGED_MARIADB (0 o 1) qué fue. De una versión anterior a
+# la separación del proxy no toma compose.yml: su imagen corre con el actual.
 apply_config() {
-    local src="$1" part
-    CHANGED_COMPOSE=0 CHANGED_NGINX=0 CHANGED_MARIADB=0
-    if ! cmp -s "$src/compose.yml" "$APP_DIR/compose.yml"; then
+    local src="$1"
+    CHANGED_COMPOSE=0 CHANGED_MARIADB=0
+    if has_own_nginx "$src"; then
+        log "$src es anterior a la separación del proxy: se mantiene el compose.yml actual."
+    elif ! cmp -s "$src/compose.yml" "$APP_DIR/compose.yml"; then
         CHANGED_COMPOSE=1
         install -m 644 "$src/compose.yml" "$APP_DIR/compose.yml.new"
         mv -f "$APP_DIR/compose.yml.new" "$APP_DIR/compose.yml"
     fi
-    # Carpetas enteras, para que también se borren los archivos que ya no están.
-    # Los contenedores que las montan se recrean (paso 5 y 9 de `deploy`).
-    for part in nginx/templates mariadb; do
-        diff -rq "$src/$part" "$APP_DIR/$part" >/dev/null 2>&1 && continue
-        case "$part" in
-            nginx/templates) CHANGED_NGINX=1 ;;
-            mariadb) CHANGED_MARIADB=1 ;;
-        esac
-        rm -rf "$APP_DIR/$part.new"
-        cp -r "$src/$part" "$APP_DIR/$part.new"
-        rm -rf "$APP_DIR/$part"
-        mv "$APP_DIR/$part.new" "$APP_DIR/$part"
-    done
-    log "configuración aplicada desde $src (compose.yml: $CHANGED_COMPOSE, nginx: $CHANGED_NGINX, mariadb: $CHANGED_MARIADB)."
+    # La carpeta entera, para que también se borren los archivos que ya no están.
+    if ! diff -rq "$src/mariadb" "$APP_DIR/mariadb" >/dev/null 2>&1; then
+        CHANGED_MARIADB=1
+        rm -rf "$APP_DIR/mariadb.new"
+        cp -R "$src/mariadb" "$APP_DIR/mariadb.new"
+        rm -rf "$APP_DIR/mariadb"
+        mv "$APP_DIR/mariadb.new" "$APP_DIR/mariadb"
+    fi
+    log "configuración aplicada desde $src (compose.yml: $CHANGED_COMPOSE, mariadb: $CHANGED_MARIADB)."
 }
 
 # Si cambió 50-pos.cnf, recrea MariaDB (el archivo se monta suelto: hay que volver a
@@ -395,13 +347,12 @@ wait_healthy() {
 # versión anterior solo arranca si la migración no llegó a aplicarse; si quedó a
 # medias, su `migrate` falla y la app no arranca (runbook: «Migración fallida»).
 recover_previous() {
-    local prev="$1" domain="$2"
+    local prev="$1"
     if [[ -z "$prev" ]]; then
         log "es el primer despliegue: no hay versión anterior a la cual volver."
         return
     fi
     if [[ -d "$CONFIG_DIR/$prev" ]]; then
-        apply_https_rule "$CONFIG_DIR/$prev/nginx/templates" "$domain"
         apply_config "$CONFIG_DIR/$prev"
         restart_mariadb_if_changed || true
     else
@@ -415,19 +366,11 @@ recover_previous() {
     fi
 }
 
-# Si cambió compose.yml, recrea los servicios que cambiaron; si cambiaron las
-# plantillas, recrea nginx. nginx siempre queda levantado: en el primer despliegue
-# (o después de `rename`) puede no estar corriendo (RF-24).
+# Si cambió compose.yml, recrea los servicios que cambiaron y borra los que ya no están.
 finish_config() {
     if ((CHANGED_COMPOSE)); then
         log "cambió compose.yml: recreando los servicios que cambiaron..."
         dc up -d --remove-orphans
-    fi
-    if ((CHANGED_NGINX)); then
-        log "cambiaron las plantillas de nginx: recreando nginx..."
-        dc up -d --force-recreate nginx
-    else
-        dc up -d nginx
     fi
 }
 
@@ -435,15 +378,15 @@ finish_config() {
 # verificado: para la app, aplica config/<sha>, migra, levanta y espera la salud.
 # Si la migración falla y recover=1, vuelve a PREV. Ante cualquier falla sale (die).
 activate_version() {
-    local sha="$1" prev="$2" domain="$3" recover="$4"
+    local sha="$1" prev="$2" recover="$3"
+    docker network inspect "$PROXY_NETWORK" >/dev/null 2>&1 \
+        || die "no existe la red '$PROXY_NETWORK': instalar primero el proxy del servidor (repositorio servidor-vps)."
     log "activando $sha (versión activa: ${prev:-ninguna})."
 
     # Corte: se para la app (aceptado por la spec).
     dc stop app
 
-    # Configuración de esa versión. La plantilla HTTPS se vuelve a evaluar por si
-    # el certificado apareció después de `config`.
-    apply_https_rule "$CONFIG_DIR/$sha/nginx/templates" "$domain"
+    # Configuración de esa versión.
     apply_config "$CONFIG_DIR/$sha"
     restart_mariadb_if_changed
 
@@ -451,7 +394,7 @@ activate_version() {
     # base está en su head, y falla si la base tiene revisiones que no conoce.
     log "migrando la base con $IMAGE_REPO:$sha..."
     if ! APP_IMAGE_TAG="$sha" dc run --rm -T migrate; then
-        ((recover)) && recover_previous "$prev" "$domain"
+        ((recover)) && recover_previous "$prev"
         die "la migración con $sha falló: la versión $sha no quedó activa. Si es una vuelta atrás, la base puede tener revisiones que $sha no conoce: ver 'rollback --downgrade' en el runbook."
     fi
 
@@ -473,6 +416,10 @@ require_version() {
     docker image inspect "$IMAGE_REPO:$sha" >/dev/null 2>&1 \
         || die "no está la imagen $IMAGE_REPO:$sha en el servidor ('deploy.sh status' lista las disponibles)."
     [[ -d "$CONFIG_DIR/$sha" ]] || die "no está config/$sha en el servidor."
+    # Antes del primer despliegue sin nginx, el compose.yml actual todavía es el viejo.
+    if has_own_nginx "$CONFIG_DIR/$sha" && grep -q '^  nginx:' "$APP_DIR/compose.yml"; then
+        die "$sha es anterior a la separación del proxy, y todavía no se desplegó ninguna versión posterior: desplegar primero."
+    fi
 }
 
 check_image_name() {
@@ -484,13 +431,14 @@ check_image_name() {
 }
 
 # Lee y valida APP_DOMAIN y APP_BASE_PATH de .env (también antes de deploy,
-# rollback y rename: un .env editado a mano no llega a nginx sin validar).
-read_domain() {
-    DOMAIN="$(read_env "$APP_DIR/.env" APP_DOMAIN)"
-    [[ -n "$DOMAIN" ]] || die "APP_DOMAIN está vacío en $APP_DIR/.env."
-    BASE_PATH="$(read_env "$APP_DIR/.env" APP_BASE_PATH)"
-    [[ "$BASE_PATH" =~ $BASE_PATH_RE ]] \
-        || die "APP_BASE_PATH='$BASE_PATH' en $APP_DIR/.env no es válida: tiene que empezar con /, sin barra final, solo minúsculas, números y guiones (ej. /mi-comercio)."
+# rollback y rename: un .env editado a mano no llega a la app sin validar).
+check_public_url() {
+    local domain base_path
+    domain="$(read_env "$APP_DIR/.env" APP_DOMAIN)"
+    [[ -n "$domain" ]] || die "APP_DOMAIN está vacío en $APP_DIR/.env."
+    base_path="$(read_env "$APP_DIR/.env" APP_BASE_PATH)"
+    [[ "$base_path" =~ $BASE_PATH_RE ]] \
+        || die "APP_BASE_PATH='$base_path' en $APP_DIR/.env no es válida: tiene que empezar con /, sin barra final, solo minúsculas, números y guiones (ej. /mi-comercio)."
 }
 
 # Conserva KEEP_VERSIONS versiones (imagen pos-app y carpeta config/), incluida la
@@ -535,7 +483,7 @@ cmd_deploy() {
     require_instance
     take_lock
     [[ -d "$CONFIG_DIR/$sha" ]] || die "no está config/$sha: correr primero 'deploy.sh config $sha'."
-    read_domain
+    check_public_url
 
     # Imagen y nombre del comercio. Hasta acá no se tocó nada de lo que corre.
     receive_image "$IMAGE_REPO:$sha"
@@ -543,7 +491,7 @@ cmd_deploy() {
 
     local prev
     prev="$(read_env "$APP_DIR/.env.image" APP_IMAGE_TAG)"
-    activate_version "$sha" "$prev" "$DOMAIN" 1
+    activate_version "$sha" "$prev" 1
     cleanup_versions "$sha"
     log "versión $sha desplegada."
 }
@@ -577,7 +525,7 @@ cmd_rollback() {
     take_lock
     require_version "$sha"
     check_image_name "$sha"
-    read_domain
+    check_public_url
 
     local prev
     prev="$(read_env "$APP_DIR/.env.image" APP_IMAGE_TAG)"
@@ -589,7 +537,7 @@ cmd_rollback() {
         dc run --rm -T migrate alembic downgrade "$rev" \
             || die "el downgrade a $rev falló: la app quedó parada. Ver el runbook («Migración fallida»)."
     fi
-    activate_version "$sha" "$prev" "$DOMAIN" 1
+    activate_version "$sha" "$prev" 1
     log "vuelta atrás a $sha terminada."
 }
 
@@ -621,10 +569,7 @@ rename_rollback() {
     APP_INSTANCE="$RENAME_OLD"
     if [[ -n "$RENAME_PREV" ]]; then
         write_image_tag "$RENAME_PREV"
-        if [[ -d "$CONFIG_DIR/$RENAME_PREV" ]]; then
-            apply_https_rule "$CONFIG_DIR/$RENAME_PREV/nginx/templates" "$DOMAIN"
-            apply_config "$CONFIG_DIR/$RENAME_PREV"
-        fi
+        [[ ! -d "$CONFIG_DIR/$RENAME_PREV" ]] || apply_config "$CONFIG_DIR/$RENAME_PREV"
     fi
     if dc up -d && wait_healthy; then
         log "el sitio volvió con el nombre '$RENAME_OLD' y la versión ${RENAME_PREV:-anterior}."
@@ -640,7 +585,7 @@ cmd_rename() {
     require_instance
     take_lock
     require_version "$sha"
-    read_domain
+    check_public_url
 
     local old="$APP_INSTANCE" new volume
     new="$(image_instance "$IMAGE_REPO:$sha")" || die "no se pudo leer el nombre del comercio de la imagen."
@@ -691,7 +636,7 @@ cmd_rename() {
     # 3. Nombre nuevo y despliegue con la imagen ya cargada.
     printf 'APP_INSTANCE=%s\n' "$new" >"$APP_DIR/.env.instance"
     APP_INSTANCE="$new"
-    activate_version "$sha" "$prev" "$DOMAIN" 0
+    activate_version "$sha" "$prev" 0
 
     RENAME_ACTIVE=0
     trap - EXIT

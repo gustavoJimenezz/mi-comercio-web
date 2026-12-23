@@ -1,5 +1,7 @@
 # Guía del servidor
 
+> **El proxy nginx, los certificados y la preparación del servidor pasaron al repositorio `servidor-vps`** (en el VPS, `/srv/proxy`). Lo que esta guía dice sobre nginx, certbot y `provision.sh` describe cómo estaba antes; los conceptos siguen valiendo, y los comandos vigentes están en el README de ese repositorio.
+
 Explica cómo está armado el VPS de producción y por qué. Los pasos para instalarlo y operarlo están en el runbook, [`deploy/README.md`](../deploy/README.md); esta guía no los repite. El certificado HTTPS tiene su propia guía: [`CERTIFICADO-HTTPS.md`](CERTIFICADO-HTTPS.md).
 
 Datos del servidor actual:

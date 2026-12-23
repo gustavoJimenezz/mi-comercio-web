@@ -11,8 +11,9 @@
 # y los volúmenes (<APP_INSTANCE>_db_data). No editarlo a mano: un volumen no se
 # renombra, y cambiarlo haría arrancar con volúmenes vacíos.
 #
-# El único servicio que publica puertos es nginx (80 y 443). MariaDB y la app no
-# publican ninguno (RF-6): solo son accesibles por la red interna de Docker.
+# Ningún servicio publica puertos (RF-6). Los pedidos llegan por el proxy nginx del
+# servidor (repositorio servidor-vps, /srv/proxy), que alcanza solo a la app, por la
+# red externa `proxy`. MariaDB queda en la red interna del proyecto.
 
 name: "${APP_INSTANCE:?falta APP_INSTANCE en .env.instance (correr deploy.sh init)}"
 
@@ -66,7 +67,7 @@ services:
     env_file: backend.env
     environment:
       <<: *tz
-      POS_HOST: 0.0.0.0  # escucha en la red interna; nginx le hace de proxy
+      POS_HOST: 0.0.0.0  # escucha en las redes de Docker; el proxy del servidor le pasa los pedidos
       POS_PORT: "8000"
       POS_WORKERS: "1"  # 1 GB de RAM: un solo proceso
       AVATARS_DIR: /data/avatars
@@ -80,46 +81,17 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+    networks:
+      default:  # MariaDB
+      proxy:
+        # Nombre con el que la busca el proxy: no cambia con el nombre del comercio.
+        aliases: [mi-comercio-app]
 
-  nginx:
-    image: nginx:stable-alpine
-    restart: unless-stopped  # RF-20, RF-21
-    ports:
-      - "80:80"
-      - "443:443"
-    environment:
-      <<: *tz
-      APP_DOMAIN: ${APP_DOMAIN:?falta APP_DOMAIN en .env}
-      APP_BASE_PATH: ${APP_BASE_PATH:?falta APP_BASE_PATH en .env}  # ruta base del POS (RF-27)
-      # envsubst solo reemplaza las variables APP_*: las de nginx ($host,
-      # $request_uri...) quedan intactas en las plantillas.
-      NGINX_ENVSUBST_FILTER: "^APP_"
-    volumes:
-      # Las plantillas *.template se renderizan en /etc/nginx/conf.d al arrancar.
-      # La HTTPS queda como .template.disabled hasta que exista el certificado.
-      - ./nginx/templates:/etc/nginx/templates:ro
-      - letsencrypt:/etc/letsencrypt:ro  # certificados (RF-23)
-      - certbot_webroot:/var/www/certbot:ro  # desafíos HTTP-01
-    # conf.d en memoria: arranca vacío en cada creación, sin el default.conf de la
-    # imagen (que respondería en el 80 en vez de redirigir) ni plantillas viejas.
-    tmpfs:
-      - /etc/nginx/conf.d
-    # Sin depends_on: tiene que arrancar aunque la app no exista (antes del primer
-    # despliegue o mientras se reinicia). Mientras tanto responde 502.
-
-  # No corre siempre: lo usan init-cert.sh y el temporizador de renovación con
-  # `dc run --rm certbot ...` (RF-1, RF-3). El perfil evita que arranque con `up`.
-  certbot:
-    image: certbot/certbot
-    profiles: [tools]
-    environment:
-      <<: *tz
-    volumes:
-      - letsencrypt:/etc/letsencrypt  # certificados y cuenta ACME (RF-23)
-      - certbot_webroot:/var/www/certbot
+networks:
+  # La crea provision.sh de servidor-vps y la comparten todos los proyectos.
+  proxy:
+    external: true
 
 volumes:
   db_data:
   avatars:
-  letsencrypt:
-  certbot_webroot:

@@ -1,5 +1,7 @@
 # Certificado HTTPS
 
+> **El proxy nginx, los certificados y la preparación del servidor pasaron al repositorio `servidor-vps`** (en el VPS, `/srv/proxy`). Lo que esta guía dice sobre archivos, volúmenes y comandos describe cómo estaba antes; los conceptos siguen valiendo, y los comandos vigentes están en el README de ese repositorio.
+
 Explica qué es el certificado del sitio, cómo se obtuvo y cómo se renueva solo. Los comandos para emitirlo están en el paso 5 del runbook, [`deploy/README.md`](../deploy/README.md); el resto del servidor, en [`SERVIDOR.md`](SERVIDOR.md).
 
 Datos actuales:
