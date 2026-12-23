@@ -6,7 +6,7 @@
 #   bash deploy/instalar.sh
 #
 # Antes tiene que estar preparado el servidor (Docker, firewall y proxy nginx), con el
-# repositorio servidor-vps.
+# repositorio vps-web-server-dw.
 #
 # Se puede volver a correr sin romper nada, y es la forma de actualizar deploy.sh, que NO
 # llega con los despliegues. Los secretos (.env y backend.env) los completa el operador.
@@ -16,7 +16,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_DIR="/srv/mi-comercio"
 DEPLOY_USER="deploy"
-PROXY_NETWORK="proxy"
+PROXY_NETWORK="vps-web-server-dw"
 
 log() {
     echo "instalar: $*"
@@ -62,7 +62,7 @@ check_system() {
         [[ -f "$SCRIPT_DIR/$file" ]] || die "falta $SCRIPT_DIR/$file: copiar la carpeta deploy/ completa."
     done
     docker network inspect "$PROXY_NETWORK" >/dev/null 2>&1 \
-        || die "no existe la red '$PROXY_NETWORK': preparar primero el servidor con el repositorio servidor-vps."
+        || die "no existe la red '$PROXY_NETWORK': preparar primero el servidor con el repositorio vps-web-server-dw."
 }
 
 ensure_users() {

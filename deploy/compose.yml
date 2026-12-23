@@ -12,8 +12,8 @@
 # renombra, y cambiarlo haría arrancar con volúmenes vacíos.
 #
 # Ningún servicio publica puertos (RF-6). Los pedidos llegan por el proxy nginx del
-# servidor (repositorio servidor-vps, /srv/proxy), que alcanza solo a la app, por la
-# red externa `proxy`. MariaDB queda en la red interna del proyecto.
+# servidor (repositorio vps-web-server-dw, /srv/vps-web-server-dw), que alcanza solo a la app, por la
+# red externa `vps-web-server-dw`. MariaDB queda en la red interna del proyecto.
 
 name: "${APP_INSTANCE:?falta APP_INSTANCE en .env.instance (correr deploy.sh init)}"
 
@@ -83,13 +83,13 @@ services:
         condition: service_completed_successfully
     networks:
       default:  # MariaDB
-      proxy:
+      vps-web-server-dw:
         # Nombre con el que la busca el proxy: no cambia con el nombre del comercio.
         aliases: [mi-comercio-app]
 
 networks:
-  # La crea provision.sh de servidor-vps y la comparten todos los proyectos.
-  proxy:
+  # La crea provision.sh de vps-web-server-dw y la comparten todos los proyectos.
+  vps-web-server-dw:
     external: true
 
 volumes:

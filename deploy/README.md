@@ -4,7 +4,7 @@ Cómo poner en marcha y operar el POS en un VPS (spec 001: `docs/specs/001-despl
 
 Una vez configurado, el despliegue es automático. Cada merge a `main` con la CI en verde construye la imagen en GitHub y la manda al VPS por SSH. Allí `deploy.sh` migra la base y pone en marcha la versión nueva. Este documento cubre lo que se hace a mano.
 
-El servidor (Docker, firewall, SSH), el proxy nginx y los certificados HTTPS son del repositorio `servidor-vps`, clonado en el VPS en `/srv/proxy`. Su README cubre esa parte.
+El servidor (Docker, firewall, SSH), el proxy nginx y los certificados HTTPS son del repositorio `vps-web-server-dw`, clonado en el VPS en `/srv/vps-web-server-dw`. Su README cubre esa parte.
 
 ## Antes de empezar
 
@@ -81,7 +81,7 @@ ssh -p <puerto SSH> root@<dominio> true && echo ok   # pide la contraseña de ro
 
 ### 2. Preparar el servidor e instalar el POS
 
-Primero se prepara el servidor con el repositorio `servidor-vps`; después, `instalar.sh` crea el usuario `deploy` (el de GitHub), `/srv/mi-comercio`, `deploy.sh` y su permiso de sudo.
+Primero se prepara el servidor con el repositorio `vps-web-server-dw`; después, `instalar.sh` crea el usuario `deploy` (el de GitHub), `/srv/mi-comercio`, `deploy.sh` y su permiso de sudo.
 
 Primero, cambiar la contraseña de root que entregó DonWeb: probablemente llegó por mail o figura en el panel. La nueva tiene que ser larga y aleatoria (por ejemplo, 24 caracteres generados por un gestor de contraseñas), porque los ataques automáticos prueban contraseñas de root todo el tiempo. Guardarla en el gestor de contraseñas.
 
@@ -90,7 +90,7 @@ Primero, cambiar la contraseña de root que entregó DonWeb: probablemente lleg�
 passwd
 ```
 
-Después, seguir «Servidor nuevo» del README de `servidor-vps`, que también emite el certificado. Por último, subir la carpeta `deploy/` de este repositorio y correr `instalar.sh`:
+Después, seguir «Servidor nuevo» del README de `vps-web-server-dw`, que también emite el certificado. Por último, subir la carpeta `deploy/` de este repositorio y correr `instalar.sh`:
 
 ```bash
 # [tu máquina], desde la raíz del repositorio (main actualizado)
@@ -113,7 +113,7 @@ systemctl is-enabled docker                  # enabled
 timedatectl | grep "Time zone"               # America/Argentina/Buenos_Aires
 swapon --show                                # /swapfile de 1G
 sudo nft list table inet app_filter          # policy drop; entrada a los puertos SSH (22 y 5189 en DonWeb), 80 y 443
-systemctl list-timers proxy-certbot-renew.timer
+systemctl list-timers vps-web-server-dw-certbot-renew.timer
 passwd -S deploy                             # «deploy L …»: sin contraseña, entra solo con su clave
 sudo -l -U deploy | tail -1                  # (root) NOPASSWD: /srv/mi-comercio/bin/deploy.sh
 # [tu máquina]
@@ -245,7 +245,7 @@ Las cajas se autorizan con una cuenta de Google de `GOOGLE_ALLOWED_EMAILS`.
 
 ### 5. Certificado HTTPS
 
-Lo emite y lo renueva el proxy (README de `servidor-vps`, «Dominios y certificados»). Acá solo se comprueba.
+Lo emite y lo renueva el proxy (README de `vps-web-server-dw`, «Dominios y certificados»). Acá solo se comprueba.
 
 **Verificación:**
 
@@ -463,7 +463,7 @@ Para ver el motivo en el VPS:
 # [VPS]
 sudo /srv/mi-comercio/bin/deploy.sh status
 dc logs --tail 100 app
-sudo docker logs --tail 50 proxy-nginx-1      # el proxy, de servidor-vps
+sudo docker logs --tail 50 vps-web-server-dw-nginx-1      # el proxy, de vps-web-server-dw
 ```
 
 **Ventas en curso.** Un despliegue corta la app por menos de un minuto: el cajero ve un error al cobrar. Antes de repetir una venta que dio error, revisarla en el historial de ventas: si ya figura, no repetirla.
@@ -520,7 +520,7 @@ Si nada de eso funciona, un reinicio completo del VPS levanta todo en orden (`su
 
 ### Certificados
 
-Son del proxy: ver «Dominios y certificados» en el README de `servidor-vps`.
+Son del proxy: ver «Dominios y certificados» en el README de `vps-web-server-dw`.
 
 ### Disco, memoria e imágenes
 
@@ -561,7 +561,7 @@ Si la memoria se agota seguido (`free -h` con el swap casi lleno, o procesos mat
 | `deploy/compose.yml` | sudoers (`deploy/sudoers/`) |
 | `deploy/mariadb/50-pos.cnf` | |
 
-El proxy, los certificados, el firewall, SSH, el swap y la zona horaria se cambian en `servidor-vps`.
+El proxy, los certificados, el firewall, SSH, el swap y la zona horaria se cambian en `vps-web-server-dw`.
 
 `deploy.sh config` valida lo que llega antes de aplicarlo (RF-24). Un `compose.yml` con errores deja el job en rojo, y el sitio sigue con la configuración anterior.
 
@@ -585,7 +585,7 @@ sudo cmp /root/deploy/deploy.sh /srv/mi-comercio/bin/deploy.sh && echo "deploy.s
 
 ### Cambiar la ruta base
 
-La ruta base está en tres lugares que tienen que coincidir: `APP_BASE_PATH` en `/srv/mi-comercio/.env` (de ahí sale la `PUBLIC_BASE_URL` del backend), la variable `APP_BASE_PATH` de GitHub y `nginx/proyectos/mi-comercio/` en `servidor-vps`. No hace falta tocar código.
+La ruta base está en tres lugares que tienen que coincidir: `APP_BASE_PATH` en `/srv/mi-comercio/.env` (de ahí sale la `PUBLIC_BASE_URL` del backend), la variable `APP_BASE_PATH` de GitHub y `nginx/proyectos/mi-comercio/` en `vps-web-server-dw`. No hace falta tocar código.
 
 1. En Google Cloud, **agregar** al cliente OAuth el URI nuevo, `https://<dominio><ruta nueva>/api/auth/google/callback`, sin borrar todavía el actual.
 2. Editar la variable, en el VPS y en GitHub (empieza con `/`, sin barra final, solo minúsculas, números y guiones):
@@ -595,7 +595,7 @@ La ruta base está en tres lugares que tienen que coincidir: `APP_BASE_PATH` en 
    sudo nano /srv/mi-comercio/.env          # APP_BASE_PATH=<ruta nueva>
    ```
 
-3. Cambiar la ruta en `servidor-vps` (los archivos del proyecto y la redirección de la raíz) y aplicarla en el VPS. Enseguida, en GitHub, **Actions**, volver a correr el último job `deploy` de `main` («Re-run jobs»). `deploy.sh` valida la ruta, y compose recrea la app con el valor nuevo. El sitio queda cortado hasta que termina el despliegue.
+3. Cambiar la ruta en `vps-web-server-dw` (los archivos del proyecto y la redirección de la raíz) y aplicarla en el VPS. Enseguida, en GitHub, **Actions**, volver a correr el último job `deploy` de `main` («Re-run jobs»). `deploy.sh` valida la ruta, y compose recrea la app con el valor nuevo. El sitio queda cortado hasta que termina el despliegue.
 4. Cada caja tiene que volver a autorizarse con Google: las cookies del equipo y de la sesión valen solo para la ruta en la que se crearon.
 5. Después de verificar, borrar el URI viejo en Google Cloud.
 

@@ -34,7 +34,7 @@ set -euo pipefail
 APP_DIR="${APP_DIR:-/srv/mi-comercio}"
 LOCK_TIMEOUT="${LOCK_TIMEOUT:-600}"
 CONFIG_DIR="$APP_DIR/config"
-PROXY_NETWORK="proxy"
+PROXY_NETWORK="vps-web-server-dw"
 MAX_CONFIG_BYTES=$((5 * 1024 * 1024))
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-30}"
 IMAGE_REPO="mi-comercio"
@@ -50,7 +50,7 @@ REV_RE='^[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}$'
 SHA_RE='^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
 INSTANCE_RE='^[a-z0-9][a-z0-9_-]{0,62}$'
 # Ruta base del POS (APP_BASE_PATH de .env, RF-27): /, minúsculas, números y guiones,
-# sin barra final. Tiene que coincidir con la ruta del proxy (servidor-vps).
+# sin barra final. Tiene que coincidir con la ruta del proxy (vps-web-server-dw).
 BASE_PATH_RE='^/[a-z0-9][a-z0-9-]{0,62}$'
 # Únicas rutas que puede traer el tar de configuración.
 TAR_MEMBER_RE='^(\./)?(compose\.yml|mariadb/|mariadb/[A-Za-z0-9][A-Za-z0-9._-]*\.cnf)$'
@@ -380,7 +380,7 @@ finish_config() {
 activate_version() {
     local sha="$1" prev="$2" recover="$3"
     docker network inspect "$PROXY_NETWORK" >/dev/null 2>&1 \
-        || die "no existe la red '$PROXY_NETWORK': instalar primero el proxy del servidor (repositorio servidor-vps)."
+        || die "no existe la red '$PROXY_NETWORK': instalar primero el proxy del servidor (repositorio vps-web-server-dw)."
     log "activando $sha (versión activa: ${prev:-ninguna})."
 
     # Corte: se para la app (aceptado por la spec).
